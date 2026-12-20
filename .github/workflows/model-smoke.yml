@@ -10,6 +10,8 @@ jobs:
   smoke-test:
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    env:
+      PYTHONPATH: .
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -19,7 +21,7 @@ jobs:
       - name: Install dependencies
         run: python -m pip install --upgrade pip && python -m pip install -r requirements.txt
       - name: Run unit tests
-        run: pytest -q
+        run: python -m pytest -q
       - name: Train tiny CPU smoke model
         run: python -m model.train --steps 3
       - name: Test checkpoint generation
