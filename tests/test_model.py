@@ -53,8 +53,13 @@ def test_curriculum_builds_separate_topic_holdout(tmp_path):
     train_text = load_text(str(train_path))
     val_text = load_text(str(val_path))
     assert "variables" in train_text
+    assert "comprehension" in train_text
+    assert "json" in train_text
+    assert "binary_search" not in train_text
     assert "recursion" not in train_text
     assert "recursion" in val_text
+    assert "binary_search" in val_text
+    assert "complexity_space" in val_text
     assert len(val_text) > 33
 
 
