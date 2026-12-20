@@ -4,6 +4,7 @@ The default synthetic corpus is ONLY for pipeline smoke tests. Supply --data
 with a reviewed plain-text or JSONL corpus for actual experiments.
 """
 import argparse
+import hashlib
 import json
 import random
 from pathlib import Path
@@ -109,6 +110,8 @@ def main():
 
     tokenizer = ByteTokenizer()
     train_data, val_data = make_splits(tokenizer, mc.block_size, args.data)
+    corpus_hash = (hashlib.sha256(Path(args.data).read_bytes()).hexdigest()
+                   if args.data else hashlib.sha256("\\n\\n".join(SAMPLES * 40).encode()).hexdigest())
     model = WanimooTransformer(mc).to(device)
     optimizer = torch.optim.AdamW(model.parameters(), lr=tc.learning_rate,
                                   weight_decay=tc.weight_decay)
@@ -117,9 +120,17 @@ def main():
         saved = torch.load(args.resume, map_location=device, weights_only=False)
         if saved.get("model_config") != mc.to_dict():
             raise ValueError("Checkpoint model configuration does not match this run.")
+        if saved.get("corpus_sha256") != corpus_hash:
+            raise ValueError("Checkpoint corpus differs from this run; refusing an unsafe resume.")
         model.load_state_dict(saved["model_state"])
         if "optimizer_state" in saved:
             optimizer.load_state_dict(saved["optimizer_state"])
+        if "torch_rng_state" in saved:
+            torch.set_rng_state(saved["torch_rng_state"].cpu())
+        if "python_rng_state" in saved:
+            random.setstate(saved["python_rng_state"])
+        if device == "cuda" and saved.get("cuda_rng_state") is not None:
+            torch.cuda.set_rng_state_all(saved["cuda_rng_state"])
         start_step = int(saved.get("step", 0))
         if start_step >= tc.max_steps:
             raise ValueError("Checkpoint already reached --steps; increase the target step count.")
@@ -149,6 +160,10 @@ def main():
         "seed": tc.seed,
         "device": device,
         "corpus": str(Path(args.data).resolve()) if args.data else "synthetic-smoke-only",
+        "corpus_sha256": corpus_hash,
+        "torch_rng_state": torch.get_rng_state(),
+        "python_rng_state": random.getstate(),
+        "cuda_rng_state": torch.cuda.get_rng_state_all() if device == "cuda" else None,
     }
     temp_path = out / "latest.pt.tmp"
     torch.save(checkpoint, temp_path)
