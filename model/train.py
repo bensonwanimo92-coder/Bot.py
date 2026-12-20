@@ -87,6 +87,27 @@ def estimate_loss(model, train_data, val_data, tc, device, batches=8):
     return result
 
 
+def save_checkpoint(out, model, optimizer, mc, step, tc, device, corpus, corpus_hash):
+    """Atomically save training state so a cloud session can resume after interruption."""
+    checkpoint = {
+        "model_config": mc.to_dict(),
+        "model_state": model.state_dict(),
+        "optimizer_state": optimizer.state_dict(),
+        "step": step,
+        "seed": tc.seed,
+        "device": device,
+        "corpus": corpus,
+        "corpus_sha256": corpus_hash,
+        "torch_rng_state": torch.get_rng_state(),
+        "python_rng_state": random.getstate(),
+        "cuda_rng_state": torch.cuda.get_rng_state_all() if device == "cuda" else None,
+    }
+    temp_path = out / "latest.pt.tmp"
+    torch.save(checkpoint, temp_path)
+    temp_path.replace(out / "latest.pt")
+    (out / "model_config.json").write_text(json.dumps(mc.to_dict(), indent=2), encoding="utf-8")
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--steps", type=int, default=300, help="total target optimizer steps")
@@ -95,9 +116,10 @@ def main():
     parser.add_argument("--resume", help="checkpoint to resume, e.g. artifacts/latest.pt")
     parser.add_argument("--device", default="auto", choices=("auto", "cpu", "cuda"))
     parser.add_argument("--eval-interval", type=int, default=50)
+    parser.add_argument("--checkpoint-interval", type=int, default=100)
     args = parser.parse_args()
-    if args.steps < 1 or args.eval_interval < 1:
-        parser.error("--steps and --eval-interval must be positive")
+    if min(args.steps, args.eval_interval, args.checkpoint_interval) < 1:
+        parser.error("step and interval values must be positive")
     if args.device == "cuda" and not torch.cuda.is_available():
         parser.error("CUDA was requested but is not available in this PyTorch installation")
 
@@ -151,25 +173,13 @@ def main():
             metrics = estimate_loss(model, train_data, val_data, tc, device)
             print(f"step {current}/{tc.max_steps} train_loss={metrics['train']:.4f} "
                   f"val_loss={metrics['val']:.4f} device={device}", flush=True)
+        if current % args.checkpoint_interval == 0 or current == tc.max_steps:
+            save_checkpoint(out, model, optimizer, mc, current, tc, device,
+                            str(Path(args.data).resolve()) if args.data else "synthetic-smoke-only",
+                            corpus_hash)
+            print(f"Checkpoint saved at step {current}: {out / 'latest.pt'}", flush=True)
 
-    checkpoint = {
-        "model_config": mc.to_dict(),
-        "model_state": model.state_dict(),
-        "optimizer_state": optimizer.state_dict(),
-        "step": tc.max_steps,
-        "seed": tc.seed,
-        "device": device,
-        "corpus": str(Path(args.data).resolve()) if args.data else "synthetic-smoke-only",
-        "corpus_sha256": corpus_hash,
-        "torch_rng_state": torch.get_rng_state(),
-        "python_rng_state": random.getstate(),
-        "cuda_rng_state": torch.cuda.get_rng_state_all() if device == "cuda" else None,
-    }
-    temp_path = out / "latest.pt.tmp"
-    torch.save(checkpoint, temp_path)
-    temp_path.replace(out / "latest.pt")
-    (out / "model_config.json").write_text(json.dumps(mc.to_dict(), indent=2), encoding="utf-8")
-    print(f"Checkpoint saved: {out / 'latest.pt'}", flush=True)
+    # Final checkpoint is already saved by the periodic checkpoint logic.
 
 
 if __name__ == "__main__":
