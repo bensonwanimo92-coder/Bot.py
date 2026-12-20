@@ -43,9 +43,9 @@ def build(output_dir: str) -> tuple[Path, Path]:
     train_path, val_path = root / "python_basics_train.jsonl", root / "python_basics_validation.jsonl"
     with train_path.open("w", encoding="utf-8") as train, val_path.open("w", encoding="utf-8") as val:
         for topic, prompt, answer in EXAMPLES:
-            record = {"text": f"### Topic: {topic}\\nQuestion: {prompt}\\nAnswer: {answer}\\n"}
+            record = {"text": f"### Topic: {topic}\nQuestion: {prompt}\nAnswer: {answer}\n"}
             target = val if topic in VALIDATION_TOPICS else train
-            target.write(json.dumps(record, ensure_ascii=False) + "\\n")
+            target.write(json.dumps(record, ensure_ascii=False) + "\n")
     return train_path, val_path
 
 if __name__ == "__main__":
