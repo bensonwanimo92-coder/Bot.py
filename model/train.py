@@ -53,15 +53,21 @@ def load_text(path: str) -> str:
     return source.read_text(encoding="utf-8")
 
 
-def make_splits(tokenizer, block_size, data_path=None):
-    text = load_text(data_path) if data_path else "\n\n".join(SAMPLES * 40)
-    tokens = torch.tensor(tokenizer.encode(text), dtype=torch.long)
-    if len(tokens) < 2 * (block_size + 1):
-        raise ValueError("Corpus is too small for train/validation splits; add more text.")
-    split_at = int(len(tokens) * 0.9)
-    train_data, val_data = tokens[:split_at], tokens[split_at:]
+def make_splits(tokenizer, block_size, data_path=None, validation_path=None):
+    if validation_path:
+        if not data_path:
+            raise ValueError("--validation-data requires --data.")
+        train_text = load_text(data_path)
+        val_text = load_text(validation_path)
+        train_data = torch.tensor(tokenizer.encode(train_text), dtype=torch.long)
+        val_data = torch.tensor(tokenizer.encode(val_text), dtype=torch.long)
+    else:
+        text = load_text(data_path) if data_path else "\n\n".join(SAMPLES * 40)
+        tokens = torch.tensor(tokenizer.encode(text), dtype=torch.long)
+        split_at = int(len(tokens) * 0.9)
+        train_data, val_data = tokens[:split_at], tokens[split_at:]
     if min(len(train_data), len(val_data)) <= block_size + 1:
-        raise ValueError("Both train and validation splits must exceed block_size + 1.")
+        raise ValueError("Train and validation corpora must each exceed block_size + 1 tokens.")
     return train_data, val_data
 
 
@@ -112,7 +118,8 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--steps", type=int, default=300, help="total target optimizer steps")
     parser.add_argument("--output", default="artifacts")
-    parser.add_argument("--data", help="reviewed UTF-8 .txt or .jsonl corpus")
+    parser.add_argument("--data", help="reviewed UTF-8 .txt or .jsonl training corpus")
+    parser.add_argument("--validation-data", help="separate held-out .txt or .jsonl validation corpus")
     parser.add_argument("--resume", help="checkpoint to resume, e.g. artifacts/latest.pt")
     parser.add_argument("--device", default="auto", choices=("auto", "cpu", "cuda"))
     parser.add_argument("--eval-interval", type=int, default=50)
@@ -131,9 +138,15 @@ def main():
     device = ("cuda" if torch.cuda.is_available() else "cpu") if args.device == "auto" else args.device
 
     tokenizer = ByteTokenizer()
-    train_data, val_data = make_splits(tokenizer, mc.block_size, args.data)
-    corpus_hash = (hashlib.sha256(Path(args.data).read_bytes()).hexdigest()
-                   if args.data else hashlib.sha256("\\n\\n".join(SAMPLES * 40).encode()).hexdigest())
+    train_data, val_data = make_splits(tokenizer, mc.block_size, args.data, args.validation_data)
+    digest = hashlib.sha256()
+    if args.data:
+        digest.update(Path(args.data).read_bytes())
+    else:
+        digest.update("\\n\\n".join(SAMPLES * 40).encode())
+    if args.validation_data:
+        digest.update(Path(args.validation_data).read_bytes())
+    corpus_hash = digest.hexdigest()
     model = WanimooTransformer(mc).to(device)
     optimizer = torch.optim.AdamW(model.parameters(), lr=tc.learning_rate,
                                   weight_decay=tc.weight_decay)
