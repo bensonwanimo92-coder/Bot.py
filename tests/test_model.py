@@ -5,6 +5,7 @@ import torch
 from model.config import ModelConfig
 from model.tokenizer import ByteTokenizer
 from model.train import make_splits, load_text
+from model.curriculum import build as build_curriculum
 from model.transformer import WanimooTransformer
 
 
@@ -43,5 +44,22 @@ def test_jsonl_corpus_loading(tmp_path):
 
 def test_train_validation_split_is_nonempty():
     train, validation = make_splits(ByteTokenizer(), block_size=32)
+    assert len(train) > 33
+    assert len(validation) > 33
+
+
+def test_curriculum_builds_separate_topic_holdout(tmp_path):
+    train_path, val_path = build_curriculum(str(tmp_path))
+    train_text = load_text(str(train_path))
+    val_text = load_text(str(val_path))
+    assert "variables" in train_text
+    assert "recursion" not in train_text
+    assert "recursion" in val_text
+    assert len(val_text) > 33
+
+
+def test_explicit_validation_data_is_separate(tmp_path):
+    train_path, val_path = build_curriculum(str(tmp_path))
+    train, validation = make_splits(ByteTokenizer(), 32, str(train_path), str(val_path))
     assert len(train) > 33
     assert len(validation) > 33
