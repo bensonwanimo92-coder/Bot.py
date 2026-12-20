@@ -32,10 +32,35 @@ EXAMPLES = [
 ("review", "Review this code: def divide(a, b): return a / b. What important edge case should be handled?", "The function should handle b == 0, because division by zero raises ZeroDivisionError. Decide whether to raise a clear error or return a documented alternative."),
 ("reasoning", "A list has 5, 2, 9, 1. Explain the steps to find its maximum without sorting.", "Start with 5 as the current maximum. Compare 2 and keep 5. Compare 9 and update the maximum to 9. Compare 1 and keep 9. The maximum is 9."),
 ("response_check", "How should a coding assistant check a proposed solution before presenting it?", "Check that the solution addresses the requirements, inspect boundary cases, reason about complexity, and run appropriate tests in an isolated environment when available. State assumptions and uncertainty."),
+
+("tuples", "When should a tuple be used instead of a list?", "Use a tuple for a fixed collection of values that should not be changed. Use a list when items need to be added, removed, or replaced."),
+("sets", "Write code that removes duplicate values from a list while keeping only unique values.", "unique_values = set(values)"),
+("slicing", "What does values[1:4] return for a list?", "It returns a new list containing indexes 1, 2, and 3. The stop index 4 is excluded."),
+("enumerate", "Write a loop that prints each item with its zero-based index.", "for index, item in enumerate(items):\n    print(index, item)"),
+("zip", "How can two lists be traversed pairwise?", "for name, score in zip(names, scores):\n    print(name, score)"),
+("comprehension", "Create a list containing the squares of numbers from 0 through 4.", "squares = [number * number for number in range(5)]"),
+("sorting", "Sort a list of numbers in ascending order without changing the original list.", "sorted_numbers = sorted(numbers)"),
+("searching", "Write a function that returns the index of a target in a list, or -1 if it is absent.", "def find_index(items, target):\n    for index, item in enumerate(items):\n        if item == target:\n            return index\n    return -1"),
+("binary_search", "What condition must be true before using binary search on a list?", "The list must already be sorted according to the ordering used by the search."),
+("modules", "How do you import the sqrt function from Python's math module?", "from math import sqrt"),
+("json", "Show how to convert a Python dictionary to a JSON string.", "import json\nrecord = {'name': 'Ada'}\ntext = json.dumps(record)"),
+("files", "Show a safe pattern for reading a UTF-8 text file.", "from pathlib import Path\ntext = Path('notes.txt').read_text(encoding='utf-8')"),
+("pathlib", "Create a path to a file named data.txt inside a folder named input.", "from pathlib import Path\nfile_path = Path('input') / 'data.txt'"),
+("testing_edges", "What edge cases should be tested for a function that returns the first list item?", "Test an empty list, a one-item list, and a list with several items. Confirm the empty-list behavior is documented."),
+("mutability", "Explain why changing a list passed into a function can affect the caller.", "Lists are mutable objects. The function receives a reference to the same list object, so in-place changes are visible to the caller."),
+("copying", "How do you make a shallow copy of a list named items?", "copied_items = items.copy()"),
+("validation", "Write a function that rejects a negative age with ValueError.", "def validate_age(age):\n    if age < 0:\n        raise ValueError('age cannot be negative')\n    return age"),
+("api_design", "Why should a function have a clear return contract?", "A clear return contract tells callers what value or error to expect, makes the function easier to test, and reduces ambiguity."),
+("security_input", "Why should user input be validated before it is used in a program?", "Validation checks that input has the expected type, format, and range. It prevents invalid data from causing errors or unsafe behavior."),
+("complexity_space", "What is space complexity?", "Space complexity describes how memory use grows as the input size grows."),
+("recursion_base", "Write a recursive factorial function with a base case for zero.", "def factorial(n):\n    if n < 0:\n        raise ValueError('n must be non-negative')\n    if n == 0:\n        return 1\n    return n * factorial(n - 1)"),
+("binary_search_steps", "Describe the main steps of binary search.", "Check the middle item. If it matches, return its index. If the target is smaller, continue in the left half; otherwise continue in the right half. Stop when no range remains."),
+("debugging_traceback", "What information does a Python traceback provide?", "A traceback shows the call sequence leading to an exception, including file names, line numbers, and the exception type and message."),
+("review_mutation", "Review this function: def add_item(items, item): items.append(item). What side effect should be documented?", "The function mutates the caller's list in place. Document that behavior or return a new list if mutation is not intended."),
 ]
 
 # Hold out whole concepts rather than randomly splitting near-duplicate tokens.
-VALIDATION_TOPICS = {"recursion", "complexity", "algorithm", "review", "reasoning", "response_check"}
+VALIDATION_TOPICS = {"recursion", "complexity", "algorithm", "review", "reasoning", "response_check", "binary_search", "complexity_space", "recursion_base", "binary_search_steps", "review_mutation"}
 
 def build(output_dir: str) -> tuple[Path, Path]:
     root = Path(output_dir)
