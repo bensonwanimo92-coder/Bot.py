@@ -23,6 +23,8 @@ jobs:
       - uses: android-actions/setup-android@v3
         with:
           packages: "platform-tools platforms;android-35 build-tools;35.0.0"
+      - name: Test task planning, answer routing and safety gates
+        run: gradle --no-daemon testReleaseUnitTest
       - name: Compile release Kotlin and validate Android sources
         run: gradle --no-daemon compileReleaseKotlin
       - name: Require persistent release signing key
