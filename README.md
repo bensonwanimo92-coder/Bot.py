@@ -58,3 +58,27 @@ Project initialized. Implementation and model selection are not yet complete.
 ## Working agreement
 
 Changes should be developed on feature branches, reviewed, tested, and merged into main only when ready. Do not commit API keys, tokens, passwords, private datasets, or user secrets.
+
+
+## Colab checkpoint delivery
+
+The Colab notebook now has a final publishing step. After training and held-out assessment, it can publish a versioned model checkpoint as a GitHub Release. The release contains:
+
+- `latest.pt` — model and resumable training state
+- `model_config.json` — architecture configuration
+- `manifest.json` — version, completed step, profile, and SHA-256 checksum
+
+### One-time Colab setup
+
+1. Create a GitHub fine-grained personal access token for this repository with **Contents: Read and write** permission (needed to create releases and upload assets).
+2. In Colab open the key icon (**Secrets**) and add `ASK_WANIMOO_GITHUB_TOKEN`.
+3. Enable notebook access to that secret.
+4. Run the notebook through the final publishing cell.
+
+The token is read from Colab Secrets and is never written into the notebook or printed. If the secret is unavailable, the notebook asks for the token with hidden input.
+
+**Privacy guard:** only the `python-basics` training profile can publish to the public repository. Runs containing private Dejavu/user data are intentionally kept in Google Drive and the public-release step is skipped.
+
+### Delivery boundary
+
+This implements the Colab-to-release publishing side. The standalone Android app still needs its model-update client and a compatible on-device inference runtime before it can automatically download, validate, and activate these checkpoints. A raw PyTorch `.pt` checkpoint is not yet an Android-loadable model. The app must not activate a download until conversion, checksum verification, and a real inference test pass.
