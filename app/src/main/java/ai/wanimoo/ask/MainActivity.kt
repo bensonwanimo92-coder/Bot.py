@@ -6,7 +6,7 @@ import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -25,6 +25,7 @@ import java.io.File
 import java.net.HttpURLConnection
 import java.net.URL
 import org.json.JSONObject
+import org.json.JSONArray
 import kotlin.math.max
 
 private val Navy = Color(0xFF0A1A2F)
@@ -134,10 +135,41 @@ class MainActivity : ComponentActivity() {
         return digest.digest().joinToString("") { "%02x".format(it) }
     }
 
+    private fun loadHistory(): List<Message> {
+        return runCatching {
+            val raw = getSharedPreferences("ask_wanimoo_chat", MODE_PRIVATE).getString("history", "[]") ?: "[]"
+            val array = JSONArray(raw)
+            (0 until array.length()).map { index ->
+                val item = array.getJSONObject(index)
+                Message(item.optBoolean("user"), item.optString("text"))
+            }.takeLast(100)
+        }.getOrDefault(emptyList())
+    }
+
+    private fun saveHistory(messages: List<Message>) {
+        val array = JSONArray()
+        messages.takeLast(100).forEach { message ->
+            array.put(JSONObject().put("user", message.user).put("text", message.text))
+        }
+        getSharedPreferences("ask_wanimoo_chat", MODE_PRIVATE).edit()
+            .putString("history", array.toString()).apply()
+    }
+
+    private fun saveFeedback(question: String, answer: String, helpful: Boolean) {
+        // Feedback stays local until an approved export/training pipeline exists.
+        val record = JSONObject()
+            .put("timestamp_ms", System.currentTimeMillis())
+            .put("question", question)
+            .put("answer", answer)
+            .put("helpful", helpful)
+        File(filesDir, "feedback.jsonl").appendText(record.toString() + "\n")
+    }
+
     @Composable private fun ChatScreen() {
         var prompt by remember { mutableStateOf("") }
         var busy by remember { mutableStateOf(false) }
-        var messages by remember { mutableStateOf(listOf(Message(false, "Ask Wanimoo AI — coding assistant. Model updates are checked from GitHub and inference runs on this device."))) }
+        var messages by remember { mutableStateOf(loadHistory().ifEmpty { listOf(Message(false, "Ask Wanimo AI — coding assistant. Model updates are checked from GitHub and inference runs on this device.")) }) }
+        LaunchedEffect(messages) { saveHistory(messages) }
         val scope = rememberCoroutineScope()
         MaterialTheme(colorScheme = darkColorScheme(primary = Cyan, background = Navy, surface = Color(0xFF10243B))) {
             Column(Modifier.fillMaxSize().background(Navy).padding(16.dp)) {
@@ -145,9 +177,18 @@ class MainActivity : ComponentActivity() {
                 Text(modelStatus, color = Color.LightGray, fontSize = 12.sp)
                 Spacer(Modifier.height(12.dp))
                 LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    items(messages) { m ->
-                        Surface(color = if (m.user) Color(0xFF16445A) else Color(0xFF172D46), shape = RoundedCornerShape(14.dp)) {
-                            Text(m.text, Modifier.padding(12.dp), color = Color.White)
+                    itemsIndexed(messages) { index, m ->
+                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Surface(color = if (m.user) Color(0xFF16445A) else Color(0xFF172D46), shape = RoundedCornerShape(14.dp)) {
+                                Text(m.text, Modifier.padding(12.dp), color = Color.White)
+                            }
+                            if (!m.user) {
+                                val previousQuestion = messages.take(index).lastOrNull { it.user }?.text.orEmpty()
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    TextButton(onClick = { saveFeedback(previousQuestion, m.text, true) }) { Text("Helpful") }
+                                    TextButton(onClick = { saveFeedback(previousQuestion, m.text, false) }) { Text("Not helpful") }
+                                }
+                            }
                         }
                     }
                 }
