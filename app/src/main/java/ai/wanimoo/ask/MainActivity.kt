@@ -168,12 +168,17 @@ class MainActivity : ComponentActivity() {
     @Composable private fun ChatScreen() {
         var prompt by remember { mutableStateOf("") }
         var busy by remember { mutableStateOf(false) }
+        var creativeMode by remember { mutableStateOf("Ask") }
+        var attachments by remember { mutableStateOf(emptyList<MediaAttachment>()) }
         var messages by remember { mutableStateOf(loadHistory().ifEmpty { listOf(Message(false, "Ask Wanimo AI — coding assistant. Model updates are checked from GitHub and inference runs on this device.")) }) }
         LaunchedEffect(messages) { saveHistory(messages) }
         val scope = rememberCoroutineScope()
         MaterialTheme(colorScheme = darkColorScheme(primary = Cyan, background = Navy, surface = Color(0xFF10243B))) {
             Column(Modifier.fillMaxSize().background(Navy).padding(16.dp)) {
                 Text("ASK WANIMO", color = Cyan, fontSize = 23.sp)
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    listOf("Ask", "Plan", "Image brief").forEach { mode -> FilterChip(selected = creativeMode == mode, onClick = { creativeMode = mode }, label = { Text(mode) }) }
+                }
                 Text(modelStatus, color = Color.LightGray, fontSize = 12.sp)
                 Spacer(Modifier.height(12.dp))
                 LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -192,6 +197,7 @@ class MainActivity : ComponentActivity() {
                         }
                     }
                 }
+                AttachmentPicker { attachments = it }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedTextField(prompt, { prompt = it }, Modifier.weight(1f), placeholder = { Text("Ask a coding question…") }, enabled = !busy)
                     Button(enabled = prompt.isNotBlank() && !busy, onClick = {
