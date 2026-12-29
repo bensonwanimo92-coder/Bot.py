@@ -30,6 +30,12 @@ internal object CodingKnowledge {
             }
         }
 
+        if (listOf("what is programming", "what is coding", "explain programming", "how does coding work").any { it in q }) {
+            return "Programming is the process of writing instructions that a computer can execute to solve a problem. A typical cycle is: understand the task, design steps (an algorithm), write code in a language, run it, test the result, and fix errors. Example in Python:\\n\\n```python\\nname = input(\"What is your name? \")\\nprint(f\"Hello, {name}!\")\\n```\\n\\nThe program reads input, stores it in a variable, and prints a response."
+        }
+        if (listOf("what is python", "python language", "learn python").any { it in q }) {
+            return "Python is a general-purpose programming language known for readable syntax. It is used in automation, web backends, data analysis, AI, and scripting. Example:\\n\\n```python\\nmessage = \"Hello, Wanimo!\"\\nprint(message)\\n```\\n\\nRun it with: python filename.py"
+        }
         if (listOf("what is a variable", "variables", "define variable").any { it in q }) {
             return "A variable is a named reference used to store a value so a program can use or change it. Example in Python:\n\n```python\nname = \"Wanimo\"\nage = 20\nprint(name, age)\n```\n\nHere, name refers to text and age refers to an integer. In typed languages such as Kotlin or Java, the type is declared or inferred."
         }
