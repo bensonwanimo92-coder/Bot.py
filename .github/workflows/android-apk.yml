@@ -23,7 +23,7 @@ jobs:
       - uses: android-actions/setup-android@v3
         with:
           packages: "platform-tools platforms;android-35 build-tools;35.0.0"
-      - name: Require persistent release signing key
+      - name: Compile release Kotlin and validate Android sources\n        run: gradle --no-daemon compileReleaseKotlin\n      - name: Require persistent release signing key
         env:
           KEYSTORE_B64: ${{ secrets.ASK_WANIMOO_KEYSTORE_BASE64 }}
           STORE_PASSWORD: ${{ secrets.ASK_WANIMOO_STORE_PASSWORD }}
