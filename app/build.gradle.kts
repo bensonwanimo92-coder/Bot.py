@@ -10,16 +10,31 @@ android {
         applicationId = "ai.wanimoo.ask"
         minSdk = 26
         targetSdk = 35
-        versionCode = 1
-        versionName = "0.1.0"
+        versionCode = 2
+        versionName = "1.0.0"
+    }
+    signingConfigs {
+        create("release") {
+            val storePath = System.getenv("ASK_WANIMOO_KEYSTORE_PATH")
+            if (!storePath.isNullOrBlank()) storeFile = file(storePath)
+            storePassword = System.getenv("ASK_WANIMOO_STORE_PASSWORD")
+            keyAlias = System.getenv("ASK_WANIMOO_KEY_ALIAS")
+            keyPassword = System.getenv("ASK_WANIMOO_KEY_PASSWORD")
+        }
+    }
+    buildTypes {
+        getByName("release") {
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+            signingConfig = signingConfigs.getByName("release")
+        }
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
-    kotlinOptions {
-        jvmTarget = "17"
-    }
+    kotlinOptions { jvmTarget = "17" }
     buildFeatures { compose = true }
 }
 dependencies {
