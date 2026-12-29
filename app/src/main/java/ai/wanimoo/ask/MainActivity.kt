@@ -141,7 +141,7 @@ class MainActivity : ComponentActivity() {
         val scope = rememberCoroutineScope()
         MaterialTheme(colorScheme = darkColorScheme(primary = Cyan, background = Navy, surface = Color(0xFF10243B))) {
             Column(Modifier.fillMaxSize().background(Navy).padding(16.dp)) {
-                Text("ASK WANIMOO", color = Cyan, fontSize = 23.sp)
+                Text("ASK WANIMO", color = Cyan, fontSize = 23.sp)
                 Text(modelStatus, color = Color.LightGray, fontSize = 12.sp)
                 Spacer(Modifier.height(12.dp))
                 LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -186,7 +186,7 @@ class MainActivity : ComponentActivity() {
             val printable = answer.count { it == '\n' || it == '\t' || it.code >= 32 }.toDouble() / max(1, answer.length)
             val repeated = Regex("(.)\\\\1{5,}").containsMatchIn(answer)
             if (answer.length < 3 || printable < 0.85 || repeated) {
-                "This checkpoint is connected, but its generated answer failed the readability check. It is still an experimental small model and needs more high-quality training before it can reliably answer coding questions."
+                "I could not produce a reliable answer to that question. This checkpoint is still experimental. Please include the programming language and any relevant code or error so I can narrow it down."
             } else answer
         } catch (e: Exception) { "Inference failed: ${e.message ?: "unknown error"}" }
     }
