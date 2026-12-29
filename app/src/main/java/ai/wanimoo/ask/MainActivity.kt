@@ -181,7 +181,7 @@ class MainActivity : ComponentActivity() {
                 ids = (ids + next).takeLast(128)
             }
             val answer = String(generated.map { it.toByte() }.toByteArray(), Charsets.UTF_8).trim()
-            val printable = answer.count { it == '\\n' || it == '\\t' || it.code >= 32 }.toDouble() / max(1, answer.length)
+            val printable = answer.count { it == '\n' || it == '\t' || it.code >= 32 }.toDouble() / max(1, answer.length)
             val repeated = Regex("(.)\\\\1{5,}").containsMatchIn(answer)
             if (answer.length < 3 || printable < 0.85 || repeated) {
                 "This checkpoint is connected, but its generated answer failed the readability check. It is still an experimental small model and needs more high-quality training before it can reliably answer coding questions."
