@@ -74,6 +74,6 @@ internal fun AttachmentPicker(onChanged: (List<MediaAttachment>) -> Unit) {
                 }) { Text("Remove") }
             }
         }
-        Text("Up to 8 files. Text/code is included; photos and videos are attached as references pending visual-model support.", color = Color.LightGray, fontSize = 10.sp)
+        Text("Up to 8 files. Text/code is included; photos and sampled video frames are scanned for readable text on this device.", color = Color.LightGray, fontSize = 10.sp)
     }
 }
