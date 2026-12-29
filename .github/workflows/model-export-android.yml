@@ -1,0 +1,68 @@
+name: Export latest Colab checkpoint for Android
+on:
+  push:
+    branches: [ask-wanimoo-release-backend]
+    paths:
+      - ".github/workflows/model-export-android.yml"
+      - "tools/export_onnx.py"
+      - "model/**"
+  release:
+    types: [published]
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  export-android-model:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install export dependencies
+        run: pip install torch onnx
+      - name: Download newest public Colab checkpoint
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="$(gh release list --repo "$GITHUB_REPOSITORY" --limit 1 --json tagName -q '.[0].tagName')"
+          test -n "$TAG"
+          echo "MODEL_TAG=$TAG" >> "$GITHUB_ENV"
+          mkdir -p /tmp/wanimoo-model
+          gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --pattern latest.pt --pattern model_config.json --pattern manifest.json --dir /tmp/wanimoo-model
+          test -s /tmp/wanimoo-model/latest.pt
+          test -s /tmp/wanimoo-model/manifest.json
+      - name: Export and validate ONNX
+        run: |
+          python tools/export_onnx.py --checkpoint /tmp/wanimoo-model/latest.pt --output /tmp/wanimoo-model/ask_wanimoo.onnx
+          python -m pip install onnxruntime numpy
+          python - <<'PY'
+          import json, hashlib, onnx, onnxruntime as ort, numpy as np
+          from pathlib import Path
+          root = Path('/tmp/wanimoo-model')
+          graph = root / 'ask_wanimoo.onnx'
+          onnx.checker.check_model(onnx.load(graph))
+          session = ort.InferenceSession(str(graph), providers=['CPUExecutionProvider'])
+          output = session.run(None, {'input_ids': np.array([[256, 87, 104, 97, 116]], dtype=np.int64)})
+          assert output and output[0].ndim == 3 and output[0].shape[-1] == 259
+          source = json.loads((root / 'manifest.json').read_text())
+          digest = hashlib.sha256(graph.read_bytes()).hexdigest()
+          model_manifest = {
+              'schema_version': 1,
+              'model': 'Ask Wanimoo AI',
+              'step': int(source.get('step', 0)),
+              'profile': source.get('profile', 'unknown'),
+              'tokenizer': 'utf-8-byte-v1',
+              'onnx_file': 'ask_wanimoo.onnx',
+              'onnx_sha256': digest,
+              'onnx_bytes': graph.stat().st_size,
+              'model_config': source.get('model_config', {})
+          }
+          (root / 'model_manifest.json').write_text(json.dumps(model_manifest, indent=2))
+          print('ONNX smoke inference passed; step', model_manifest['step'], 'bytes', model_manifest['onnx_bytes'])
+          PY
+      - name: Publish Android model assets to the same GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release upload "$MODEL_TAG" /tmp/wanimoo-model/ask_wanimoo.onnx /tmp/wanimoo-model/model_manifest.json --repo "$GITHUB_REPOSITORY" --clobber
