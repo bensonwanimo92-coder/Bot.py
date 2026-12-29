@@ -35,13 +35,15 @@ class MainActivity : ComponentActivity() {
     @Volatile private var env: OrtEnvironment? = null
     @Volatile private var session: OrtSession? = null
     private val modelFile by lazy { File(filesDir, "ask_wanimoo.onnx") }
+    @Volatile private var modelFailure: String? = null
+    private val modelReleaseTag = "ask-wanimoo-step-500-4f4b3a49"
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         env = OrtEnvironment.getEnvironment()
         manifestStep = getSharedPreferences("ask_wanimoo_model", MODE_PRIVATE).getInt("step", 0)
         if (modelFile.isFile) {
-            try { session = env!!.createSession(modelFile.absolutePath) } catch (_: Exception) { session = null }
+            try { session = env!!.createSession(modelFile.absolutePath); modelFailure = null } catch (e: Exception) { session = null; modelFailure = "Saved model could not be opened: ${e.message ?: e.javaClass.simpleName}" }
         }
         setContent { ChatScreen() }
     }
@@ -58,7 +60,7 @@ class MainActivity : ComponentActivity() {
 
     private fun refreshModel(): String {
         return try {
-            val release = getJson("https://api.github.com/repos/bensonwanimo92-coder/Bot.py/releases/latest")
+            val release = getJson("https://api.github.com/repos/bensonwanimo92-coder/Bot.py/releases/tags/$modelReleaseTag")
             val assets = release.getJSONArray("assets")
             var modelUrl: String? = null
             var manifestUrl: String? = null
@@ -75,7 +77,7 @@ class MainActivity : ComponentActivity() {
             val manifest = getJson(manifestUrl)
             val expected = manifest.optString("onnx_sha256")
             val step = manifest.optInt("step", 0)
-            if (expected.length != 64) return "Model update rejected: invalid checksum manifest."
+            if (expected.length != 64) { modelFailure = "Published model manifest has an invalid checksum."; return "Model update rejected: invalid checksum manifest." }
             val currentStep = manifestStep
             if (modelFile.isFile && step <= currentStep && session != null) return "Model ready · training step $currentStep"
             val temp = File(cacheDir, "ask_wanimoo_download.tmp")
@@ -96,9 +98,9 @@ class MainActivity : ComponentActivity() {
             previous?.close()
             manifestStep = step
             getSharedPreferences("ask_wanimoo_model", MODE_PRIVATE).edit().putInt("step", step).apply()
-            "Connected to GitHub · model step $step · running on this device"
+            "Connected to GitHub · model step $step · running on this device".also { modelFailure = null }
         } catch (e: Exception) {
-            if (session != null) "Offline mode · using saved model (update check failed)." else "Model connection failed: ${e.message ?: "network error"}"
+            ("Model connection failed: ${e.message ?: e.javaClass.simpleName}").also { modelFailure = it }
         }
     }
 
@@ -164,7 +166,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun infer(prompt: String): String {
-        val active = session ?: return "The trained model is not available yet. Connect to the internet and reopen Ask Wanimoo to download the published model."
+        val active = session ?: return modelFailure ?: "Model is not loaded. Open the app while connected to the internet so it can download the published checkpoint."
         val activeEnv = env ?: return "The local inference runtime is unavailable."
         return try {
             val generated = mutableListOf<Int>()
