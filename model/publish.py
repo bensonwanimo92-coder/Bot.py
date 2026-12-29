@@ -110,7 +110,7 @@ def publish(checkpoint_dir, profile, token):
                 "Experimental checkpoint; not a claim of verified coding competence."
             ),
             "draft": False,
-            "prerelease": True,
+            "prerelease": False,
         },
     )
     for path in (checkpoint, config, manifest_path):
