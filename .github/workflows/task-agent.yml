@@ -5,7 +5,9 @@ on:
     paths:
       - "agent/**"
       - "tests/test_agent_runtime.py"
+      - "tests/test_model.py"
       - ".github/workflows/task-agent.yml"
+      - "requirements.txt"
   workflow_dispatch:
 permissions:
   contents: read
@@ -17,7 +19,12 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
+          cache: pip
+          cache-dependency-path: requirements.txt
       - name: Install test dependencies
-        run: python -m pip install --upgrade pip pytest
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install pytest
+          python -m pip install torch --index-url https://download.pytorch.org/whl/cpu
       - name: Run task-agent and model regression tests
         run: python -m pytest -q
