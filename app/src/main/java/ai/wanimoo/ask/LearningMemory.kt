@@ -63,7 +63,12 @@ internal class LearningMemory(context: Context) {
     }.getOrDefault(mutableListOf())
 
     private fun trim() {
-        if (file.length() > 2_000_000L) rewrite(readRows().takeLast(maxRecords))
+        if (!file.isFile) return
+        val lines = file.readLines()
+        if (lines.size > maxRecords || file.length() > 2_000_000L) {
+            val retained = lines.takeLast(maxRecords)
+            file.writeText(if (retained.isEmpty()) "" else retained.joinToString("\n") + "\n")
+        }
     }
 
     private fun rewrite(rows: List<JSONObject>) {
