@@ -201,9 +201,11 @@ class MainActivity : ComponentActivity() {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedTextField(prompt, { prompt = it }, Modifier.weight(1f), placeholder = { Text("Ask a coding question…") }, enabled = !busy)
                     Button(enabled = prompt.isNotBlank() && !busy, onClick = {
-                        val typed = prompt.trim(); val q = (if (creativeMode == "Plan") "Create a structured plan with objectives, requirements, steps, risks and validation: " else if (creativeMode == "Image brief") "Write a detailed image-generation brief with subject, composition, style, lighting, palette and aspect ratio. Do not claim an image was rendered: " else "") + typed + attachments.joinToString(separator = "", prefix = if (attachments.isEmpty()) "" else "\\n\\nAttached files:\\n") { it.promptDescription() }; prompt = ""; attachments = emptyList(); messages = messages + Message(true, q); busy = true
+                        val typed = prompt.trim(); val selectedAttachments = attachments; val q = (if (creativeMode == "Plan") "Create a structured plan with objectives, requirements, steps, risks and validation: " else if (creativeMode == "Image brief") "Write a detailed image-generation brief with subject, composition, style, lighting, palette and aspect ratio. Do not claim an image was rendered: " else "") + typed + selectedAttachments.joinToString(separator = "", prefix = if (selectedAttachments.isEmpty()) "" else "\\n\\nAttached files:\\n") { it.promptDescription() }; prompt = ""; attachments = emptyList(); messages = messages + Message(true, q); busy = true
                         scope.launch {
-                            val answer = withContext(Dispatchers.Default) { infer(q) }
+                            val visualContext = withContext(Dispatchers.IO) { extractMediaContext(this@MainActivity, selectedAttachments) }
+                            val enrichedPrompt = if (visualContext.isBlank()) q else q + "\\n\\nExtracted photo/video text (OCR):\\n" + visualContext
+                            val answer = withContext(Dispatchers.Default) { infer(enrichedPrompt) }
                             messages = messages + Message(false, answer); busy = false
                         }
                     }) { Text(if (busy) "…" else "Send") }
