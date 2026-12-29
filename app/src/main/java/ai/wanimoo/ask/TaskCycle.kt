@@ -47,8 +47,8 @@ internal object TaskCycle {
         }
         val clean = raw.trim()
         val unusable = clean.length < 3 ||
-            clean.count { it == '\\u0000' || (it.code < 32 && it != '\\n' && it != '\\t') } > 0 ||
-            Regex("(.)\\\\1{5,}").containsMatchIn(clean)
+            clean.any { it.code == 0 || (it.code < 32 && it != '\n' && it != '\t') } ||
+            Regex("""(.)\1{5,}""").containsMatchIn(clean)
         if (unusable) {
             return "I couldn't produce a reliable answer. I won't invent one. Please share the programming language, relevant code, and the exact error or expected result."
         }
