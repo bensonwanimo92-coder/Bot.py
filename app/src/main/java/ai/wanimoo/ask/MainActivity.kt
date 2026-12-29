@@ -166,6 +166,7 @@ class MainActivity : ComponentActivity() {
             .put("answer", answer)
             .put("helpful", helpful)
         File(filesDir, "feedback.jsonl").appendText(record.toString() + "\n")
+        LearningMemory(this).rate(question, helpful)
     }
 
     @Composable private fun ChatScreen() {
@@ -277,8 +278,13 @@ class MainActivity : ComponentActivity() {
                                 }
                                 val visualContext = withContext(Dispatchers.IO) { extractMediaContext(this@MainActivity, selectedAttachments) }
                                 val enriched = q + if (workspaceContext.isBlank()) "" else "\n\n" + workspaceContext
-                                val finalPrompt = enriched + if (visualContext.isBlank()) "" else "\n\nExtracted photo/video text (OCR):\n" + visualContext
-                                val answer = withContext(Dispatchers.Default) { infer(finalPrompt) }
+                                val finalPrompt = enriched +
+                                    if (visualContext.isBlank()) "" else "\n\nExtracted photo/video text (OCR):\n" + visualContext
+                                val recalled = withContext(Dispatchers.IO) { LearningMemory(this@MainActivity).recall(q) }
+                                val learningPrompt = finalPrompt +
+                                    if (recalled.isBlank()) "" else "\n\nLOCAL EXPERIENCE MEMORY (examples, not guaranteed facts):\n" + recalled
+                                val answer = withContext(Dispatchers.Default) { infer(learningPrompt) }
+                                withContext(Dispatchers.IO) { LearningMemory(this@MainActivity).record(q, answer) }
                                 messages = messages + Message(false, answer)
                                 busy = false
                             }
