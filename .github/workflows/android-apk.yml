@@ -1,0 +1,63 @@
+name: Build Ask Wanimo signed release APK
+on:
+  push:
+    branches: [ask-wanimoo-release-backend]
+    paths:
+      - "app/**"
+      - ".github/workflows/android-apk.yml"
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build-release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.9"
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: "platform-tools platforms;android-35 build-tools;35.0.0"
+      - name: Test task planning, answer routing and safety gates
+        run: gradle --no-daemon testReleaseUnitTest
+      - name: Compile release Kotlin and validate Android sources
+        run: gradle --no-daemon compileReleaseKotlin
+      - name: Require persistent release signing key
+        env:
+          KEYSTORE_B64: ${{ secrets.ASK_WANIMO_KEYSTORE_BASE64 }}
+          STORE_PASSWORD: ${{ secrets.ASK_WANIMO_STORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ASK_WANIMO_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.ASK_WANIMO_KEY_PASSWORD }}
+        run: |
+          if [ -z "$KEYSTORE_B64" ] || [ -z "$STORE_PASSWORD" ] || [ -z "$KEY_ALIAS" ] || [ -z "$KEY_PASSWORD" ]; then
+            echo "::error::One or more ASK_WANIMO signing secrets are missing or empty."
+            exit 1
+          fi
+          echo "$KEYSTORE_B64" | base64 --decode > "$RUNNER_TEMP/ask-wanimo-release.jks"
+          echo "ASK_WANIMOO_KEYSTORE_PATH=$RUNNER_TEMP/ask-wanimo-release.jks" >> "$GITHUB_ENV"
+          echo "ASK_WANIMOO_STORE_PASSWORD=$STORE_PASSWORD" >> "$GITHUB_ENV"
+          echo "ASK_WANIMOO_KEY_ALIAS=$KEY_ALIAS" >> "$GITHUB_ENV"
+          echo "ASK_WANIMOO_KEY_PASSWORD=$KEY_PASSWORD" >> "$GITHUB_ENV"
+      - name: Build optimized signed release
+        run: gradle --no-daemon assembleRelease
+      - name: Verify APK is signed and non-empty
+        run: |
+          APK="$(find app/build/outputs/apk/release -maxdepth 1 -name '*.apk' -print -quit)"
+          test -n "$APK"
+          test -s "$APK"
+          APKSIGNER="$(find "$ANDROID_HOME/build-tools" -name apksigner -type f | sort -V | tail -n 1)"
+          test -x "$APKSIGNER"
+          "$APKSIGNER" verify --verbose "$APK"
+          sha256sum "$APK"
+          ls -lh "$APK"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ask-wanimo-signed-release-apk
+          path: app/build/outputs/apk/release/*.apk
+          if-no-files-found: error
+          retention-days: 30
