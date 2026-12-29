@@ -165,7 +165,10 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private fun infer(prompt: String): String {
+    private fun infer(prompt: String): String =
+        TaskCycle.respond(prompt) { runModel(prompt) }
+
+    private fun runModel(prompt: String): String {
         val active = session ?: return modelFailure ?: "Model is not loaded. Open the app while connected to the internet so it can download the published checkpoint."
         val activeEnv = env ?: return "The local inference runtime is unavailable."
         return try {
