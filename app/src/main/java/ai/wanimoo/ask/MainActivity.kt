@@ -249,6 +249,24 @@ class MainActivity : ComponentActivity() {
                             val body = pathAndBody.substringAfter("\n")
                             pendingWrite = relativePath to body
                             messages = messages + Message(true, typed) + Message(false, "Review the proposed content and approve before it is written.")
+                        } else if (typed.startsWith("/inspect ") || typed.startsWith("/improve ")) {
+                            val improve = typed.startsWith("/improve ")
+                            val relativePath = typed.substringAfter(" ").trim()
+                            messages = messages + Message(true, typed)
+                            busy = true
+                            scope.launch {
+                                val source = withContext(Dispatchers.IO) {
+                                    runCatching {
+                                        val uri = projectUri ?: error("Connect a project folder first.")
+                                        ProjectWorkspace(this@MainActivity, uri).read(relativePath)
+                                    }.fold({ it }, { "WORKSPACE_ERROR: " + it.message })
+                                }
+                                val answer = if (source.startsWith("WORKSPACE_ERROR:")) source.removePrefix("WORKSPACE_ERROR:") else withContext(Dispatchers.Default) {
+                                    infer((if (improve) "Review this source file for correctness, security, maintainability and environment compatibility. Return a minimal unified diff only; do not claim to edit it. File: " else "Explain this source file, its role, dependencies and risks. File: ") + relativePath + "\n\nSOURCE:\n" + source)
+                                }
+                                messages = messages + Message(false, answer)
+                                busy = false
+                            }
                         } else {
                             val q = (if (creativeMode == "Plan") "Create a structured plan with objectives, requirements, steps, risks and validation: " else if (creativeMode == "Image brief") "Write a detailed image-generation brief with subject, composition, style, lighting, palette and aspect ratio. Do not claim an image was rendered: " else "") + typed + selectedAttachments.joinToString(separator = "", prefix = if (selectedAttachments.isEmpty()) "" else "\n\nAttached files:\n") { it.promptDescription() }
                             messages = messages + Message(true, q)
@@ -272,7 +290,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun infer(prompt: String): String =
-        TaskCycle.respond(prompt) { plannedPrompt -> runModel(plannedPrompt) }
+        TaskCycle.respond(AdaptiveWorkEngine.prompt(prompt, "")) { plannedPrompt -> runModel(plannedPrompt) }
 
     private fun runModel(prompt: String): String {
         val active = session ?: return modelFailure ?: "Model is not loaded. Open the app while connected to the internet so it can download the published checkpoint."
