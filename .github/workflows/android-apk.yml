@@ -43,6 +43,16 @@ jobs:
           echo "ASK_WANIMOO_KEY_PASSWORD=$KEY_PASSWORD" >> "$GITHUB_ENV"
       - name: Build optimized signed release
         run: gradle --no-daemon assembleRelease
+      - name: Verify APK is signed and non-empty
+        run: |
+          APK="$(find app/build/outputs/apk/release -maxdepth 1 -name '*.apk' -print -quit)"
+          test -n "$APK"
+          test -s "$APK"
+          APKSIGNER="$(find "$ANDROID_HOME/build-tools" -name apksigner -type f | sort -V | tail -n 1)"
+          test -x "$APKSIGNER"
+          "$APKSIGNER" verify --verbose "$APK"
+          sha256sum "$APK"
+          ls -lh "$APK"
       - uses: actions/upload-artifact@v4
         with:
           name: ask-wanimo-signed-release-apk
