@@ -34,7 +34,7 @@ internal object TaskCycle {
         return Plan(kind, steps, needsContext = debug, approvalRequired = sensitive)
     }
 
-    fun respond(question: String, model: () -> String): String {
+    fun respond(question: String, model: (String) -> String): String {
         val plan = plan(question)
         if (plan.approvalRequired) {
             return "I can help plan this, but I will not perform a destructive, publishing, deployment, payment, or credential-related action without your explicit approval of the exact action.\n\nPlan:\n" +
@@ -42,7 +42,13 @@ internal object TaskCycle {
         }
 
         val known = CodingKnowledge.answer(question)
-        val raw = known ?: runCatching(model).getOrElse {
+        val modelPrompt = buildString {
+            append("You are Ask Wanimo, a careful coding assistant. Answer directly. Do not invent tests or claim code was executed. If information is missing, say what is needed.\\n")
+            append("TASK TYPE: ").append(plan.kind).append("\\n")
+            append("PLAN:\\n").append(plan.steps.joinToString("\\n") { "- $it" })
+            append("\\nUSER REQUEST:\\n").append(question)
+        }
+        val raw = known ?: runCatching { model(modelPrompt) }.getOrElse {
             "I could not complete inference: ${it.message ?: it.javaClass.simpleName}"
         }
         val clean = raw.trim()
