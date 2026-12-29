@@ -201,7 +201,7 @@ class MainActivity : ComponentActivity() {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedTextField(prompt, { prompt = it }, Modifier.weight(1f), placeholder = { Text("Ask a coding question…") }, enabled = !busy)
                     Button(enabled = prompt.isNotBlank() && !busy, onClick = {
-                        val q = prompt.trim(); prompt = ""; messages = messages + Message(true, q); busy = true
+                        val typed = prompt.trim(); val q = (if (creativeMode == "Plan") "Create a structured plan with objectives, requirements, steps, risks and validation: " else if (creativeMode == "Image brief") "Write a detailed image-generation brief with subject, composition, style, lighting, palette and aspect ratio. Do not claim an image was rendered: " else "") + typed + attachments.joinToString(separator = "", prefix = if (attachments.isEmpty()) "" else "\\n\\nAttached files:\\n") { it.promptDescription() }; prompt = ""; attachments = emptyList(); messages = messages + Message(true, q); busy = true
                         scope.launch {
                             val answer = withContext(Dispatchers.Default) { infer(q) }
                             messages = messages + Message(false, answer); busy = false
