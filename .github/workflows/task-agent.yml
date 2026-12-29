@@ -1,7 +1,7 @@
 name: Ask Wanimoo task-agent checks
 on:
   push:
-    branches: [ask-wanimoo-task-agent]
+    branches: [ask-wanimoo-release-backend]
     paths:
       - "agent/**"
       - "tests/test_agent_runtime.py"
