@@ -1,4 +1,4 @@
-name: Build Ask Wanimoo signed release APK
+name: Build Ask Wanimo signed release APK
 on:
   push:
     branches: [ask-wanimoo-release-backend]
@@ -27,17 +27,17 @@ jobs:
         run: gradle --no-daemon compileReleaseKotlin
       - name: Require persistent release signing key
         env:
-          KEYSTORE_B64: ${{ secrets.ASK_WANIMOO_KEYSTORE_BASE64 }}
-          STORE_PASSWORD: ${{ secrets.ASK_WANIMOO_STORE_PASSWORD }}
-          KEY_ALIAS: ${{ secrets.ASK_WANIMOO_KEY_ALIAS }}
-          KEY_PASSWORD: ${{ secrets.ASK_WANIMOO_KEY_PASSWORD }}
+          KEYSTORE_B64: ${{ secrets.ASK_WANIMO_KEYSTORE_BASE64 }}
+          STORE_PASSWORD: ${{ secrets.ASK_WANIMO_STORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ASK_WANIMO_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.ASK_WANIMO_KEY_PASSWORD }}
         run: |
           if [ -z "$KEYSTORE_B64" ] || [ -z "$STORE_PASSWORD" ] || [ -z "$KEY_ALIAS" ] || [ -z "$KEY_PASSWORD" ]; then
-            echo "::error::Add the four persistent signing secrets listed in RELEASE_SIGNING.md before building a release APK."
+            echo "::error::One or more ASK_WANIMO signing secrets are missing or empty."
             exit 1
           fi
-          echo "$KEYSTORE_B64" | base64 --decode > "$RUNNER_TEMP/ask-wanimoo-release.jks"
-          echo "ASK_WANIMOO_KEYSTORE_PATH=$RUNNER_TEMP/ask-wanimoo-release.jks" >> "$GITHUB_ENV"
+          echo "$KEYSTORE_B64" | base64 --decode > "$RUNNER_TEMP/ask-wanimo-release.jks"
+          echo "ASK_WANIMOO_KEYSTORE_PATH=$RUNNER_TEMP/ask-wanimo-release.jks" >> "$GITHUB_ENV"
           echo "ASK_WANIMOO_STORE_PASSWORD=$STORE_PASSWORD" >> "$GITHUB_ENV"
           echo "ASK_WANIMOO_KEY_ALIAS=$KEY_ALIAS" >> "$GITHUB_ENV"
           echo "ASK_WANIMOO_KEY_PASSWORD=$KEY_PASSWORD" >> "$GITHUB_ENV"
@@ -45,7 +45,7 @@ jobs:
         run: gradle --no-daemon assembleRelease
       - uses: actions/upload-artifact@v4
         with:
-          name: ask-wanimoo-signed-release-apk
+          name: ask-wanimo-signed-release-apk
           path: app/build/outputs/apk/release/*.apk
           if-no-files-found: error
           retention-days: 30
