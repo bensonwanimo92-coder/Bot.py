@@ -166,7 +166,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun infer(prompt: String): String =
-        TaskCycle.respond(prompt) { runModel(prompt) }
+        TaskCycle.respond(prompt) { plannedPrompt -> runModel(plannedPrompt) }
 
     private fun runModel(prompt: String): String {
         val active = session ?: return modelFailure ?: "Model is not loaded. Open the app while connected to the internet so it can download the published checkpoint."
