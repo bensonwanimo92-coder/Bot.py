@@ -1,38 +1,49 @@
-name: Build Ask Wanimoo Android APK
+name: Build Ask Wanimoo signed release APK
 on:
-  workflow_dispatch:
   push:
-    branches: [android-apk-foundation]
-    paths: ["app/**", "*.gradle.kts", "settings.gradle.kts", "tools/export_onnx.py", ".github/workflows/android-apk.yml"]
+    branches: [ask-wanimoo-release-backend]
+    paths:
+      - "app/**"
+      - ".github/workflows/android-apk.yml"
+  workflow_dispatch:
 permissions:
   contents: read
 jobs:
-  build:
+  build-release:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
-        with: {python-version: "3.11"}
       - uses: actions/setup-java@v4
-        with: {distribution: "temurin", java-version: "17"}
+        with:
+          distribution: temurin
+          java-version: "17"
       - uses: gradle/actions/setup-gradle@v4
-        with: {gradle-version: "8.9"}
+        with:
+          gradle-version: "8.9"
       - uses: android-actions/setup-android@v3
         with:
           packages: "platform-tools platforms;android-35 build-tools;35.0.0"
-      - name: Install model export dependencies
-        run: pip install torch onnx
-      - name: Fetch public checkpoint
+      - name: Require persistent release signing key
+        env:
+          KEYSTORE_B64: ${{ secrets.ASK_WANIMOO_KEYSTORE_BASE64 }}
+          STORE_PASSWORD: ${{ secrets.ASK_WANIMOO_STORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ASK_WANIMOO_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.ASK_WANIMOO_KEY_PASSWORD }}
         run: |
-          mkdir -p app/src/main/assets
-          curl -fL "https://github.com/bensonwanimo92-coder/Bot.py/releases/download/ask-wanimoo-step-500-4f4b3a49/latest.pt" -o /tmp/latest.pt
-      - name: Export model and validate ONNX
-        run: |
-          python tools/export_onnx.py --checkpoint /tmp/latest.pt --output app/src/main/assets/ask_wanimoo.onnx
-          python -c "import onnx; m=onnx.load('app/src/main/assets/ask_wanimoo.onnx'); onnx.checker.check_model(m); print('ONNX graph valid')"
-      - name: Build signed installable APK
-        run: gradle --no-daemon assembleDebug
+          if [ -z "$KEYSTORE_B64" ] || [ -z "$STORE_PASSWORD" ] || [ -z "$KEY_ALIAS" ] || [ -z "$KEY_PASSWORD" ]; then
+            echo "::error::Add the four persistent signing secrets listed in RELEASE_SIGNING.md before building a release APK."
+            exit 1
+          fi
+          echo "$KEYSTORE_B64" | base64 --decode > "$RUNNER_TEMP/ask-wanimoo-release.jks"
+          echo "ASK_WANIMOO_KEYSTORE_PATH=$RUNNER_TEMP/ask-wanimoo-release.jks" >> "$GITHUB_ENV"
+          echo "ASK_WANIMOO_STORE_PASSWORD=$STORE_PASSWORD" >> "$GITHUB_ENV"
+          echo "ASK_WANIMOO_KEY_ALIAS=$KEY_ALIAS" >> "$GITHUB_ENV"
+          echo "ASK_WANIMOO_KEY_PASSWORD=$KEY_PASSWORD" >> "$GITHUB_ENV"
+      - name: Build optimized signed release
+        run: gradle --no-daemon assembleRelease
       - uses: actions/upload-artifact@v4
         with:
-          name: ask-wanimoo-installable-apk
-          path: app/build/outputs/apk/debug/*.apk
+          name: ask-wanimoo-signed-release-apk
+          path: app/build/outputs/apk/release/*.apk
+          if-no-files-found: error
+          retention-days: 30
