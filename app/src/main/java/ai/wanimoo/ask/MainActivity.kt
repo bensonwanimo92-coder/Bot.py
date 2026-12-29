@@ -14,42 +14,131 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.lifecycleScope
+import ai.onnxruntime.*
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import ai.onnxruntime.*
 import java.nio.LongBuffer
-import java.nio.FloatBuffer
-import kotlin.math.exp
+import java.security.MessageDigest
+import java.io.File
+import java.net.HttpURLConnection
+import java.net.URL
+import org.json.JSONObject
+import kotlin.math.max
 
 private val Navy = Color(0xFF0A1A2F)
 private val Cyan = Color(0xFF4DD0E1)
 private data class Message(val user: Boolean, val text: String)
 
 class MainActivity : ComponentActivity() {
-    private var env: OrtEnvironment? = null
-    private var session: OrtSession? = null
+    @Volatile private var env: OrtEnvironment? = null
+    @Volatile private var session: OrtSession? = null
+    private val modelFile by lazy { File(filesDir, "ask_wanimoo.onnx") }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        try {
-            val model = assets.open("ask_wanimoo.onnx")
-            val bytes = model.readBytes(); model.close()
-            env = OrtEnvironment.getEnvironment()
-            session = env!!.createSession(bytes)
-        } catch (_: Exception) { session = null }
+        env = OrtEnvironment.getEnvironment()
+        if (modelFile.isFile) {
+            try { session = env!!.createSession(modelFile.absolutePath) } catch (_: Exception) { session = null }
+        }
         setContent { ChatScreen() }
     }
-    override fun onDestroy() { session?.close(); env?.close(); super.onDestroy() }
+
+    override fun onStart() {
+        super.onStart()
+        lifecycleScope.launch {
+            val status = withContext(Dispatchers.IO) { refreshModel() }
+            modelStatus = status
+        }
+    }
+
+    @Volatile private var modelStatus by mutableStateOf("Checking GitHub for the latest trained model…")
+
+    private fun refreshModel(): String {
+        return try {
+            val release = getJson("https://api.github.com/repos/bensonwanimo92-coder/Bot.py/releases/latest")
+            val assets = release.getJSONArray("assets")
+            var modelUrl: String? = null
+            var manifestUrl: String? = null
+            for (i in 0 until assets.length()) {
+                val asset = assets.getJSONObject(i)
+                when (asset.optString("name")) {
+                    "ask_wanimoo.onnx" -> modelUrl = asset.optString("browser_download_url")
+                    "model_manifest.json" -> manifestUrl = asset.optString("browser_download_url")
+                }
+            }
+            if (modelUrl == null || manifestUrl == null) {
+                return if (session == null) "No compatible model has been published yet." else "Using saved model; latest release has no Android model yet."
+            }
+            val manifest = getJson(manifestUrl)
+            val expected = manifest.optString("onnx_sha256")
+            val step = manifest.optInt("step", 0)
+            if (expected.length != 64) return "Model update rejected: invalid checksum manifest."
+            val currentStep = manifestStep
+            if (modelFile.isFile && step <= currentStep && session != null) return "Model ready · training step $currentStep"
+            val temp = File(cacheDir, "ask_wanimoo_download.tmp")
+            download(modelUrl, temp)
+            val actual = sha256(temp)
+            if (!actual.equals(expected, ignoreCase = true)) {
+                temp.delete()
+                return "Model update rejected: checksum did not match."
+            }
+            val newSession = env!!.createSession(temp.absolutePath)
+            val target = File(filesDir, "ask_wanimoo.onnx")
+            if (target.exists()) target.delete()
+            if (!temp.renameTo(target)) {
+                temp.copyTo(target, overwrite = true); temp.delete()
+            }
+            val previous = session
+            session = newSession
+            previous?.close()
+            manifestStep = step
+            "Connected to GitHub · model step $step · running on this device"
+        } catch (e: Exception) {
+            if (session != null) "Offline mode · using saved model (update check failed)." else "Model connection failed: ${e.message ?: "network error"}"
+        }
+    }
+
+    @Volatile private var manifestStep: Int = 0
+
+    private fun getJson(url: String): JSONObject {
+        val connection = URL(url).openConnection() as HttpURLConnection
+        connection.connectTimeout = 15000
+        connection.readTimeout = 30000
+        connection.setRequestProperty("Accept", "application/vnd.github+json")
+        connection.setRequestProperty("User-Agent", "Ask-Wanimoo-Android")
+        return try { JSONObject(connection.inputStream.bufferedReader().use { it.readText() }) }
+        finally { connection.disconnect() }
+    }
+
+    private fun download(url: String, destination: File) {
+        val connection = URL(url).openConnection() as HttpURLConnection
+        connection.connectTimeout = 15000
+        connection.readTimeout = 120000
+        connection.setRequestProperty("User-Agent", "Ask-Wanimoo-Android")
+        try { connection.inputStream.use { input -> destination.outputStream().use { output -> input.copyTo(output) } } }
+        finally { connection.disconnect() }
+    }
+
+    private fun sha256(file: File): String {
+        val digest = MessageDigest.getInstance("SHA-256")
+        file.inputStream().use { input ->
+            val buffer = ByteArray(8192)
+            while (true) { val count = input.read(buffer); if (count < 0) break; digest.update(buffer, 0, count) }
+        }
+        return digest.digest().joinToString("") { "%02x".format(it) }
+    }
 
     @Composable private fun ChatScreen() {
         var prompt by remember { mutableStateOf("") }
         var busy by remember { mutableStateOf(false) }
-        var messages by remember { mutableStateOf(listOf(Message(false, "Ask Wanimoo AI — coding assistant. This build runs the bundled model locally when the model asset is available."))) }
+        var messages by remember { mutableStateOf(listOf(Message(false, "Ask Wanimoo AI — coding assistant. Model updates are checked from GitHub and inference runs on this device."))) }
         val scope = rememberCoroutineScope()
         MaterialTheme(colorScheme = darkColorScheme(primary = Cyan, background = Navy, surface = Color(0xFF10243B))) {
             Column(Modifier.fillMaxSize().background(Navy).padding(16.dp)) {
                 Text("ASK WANIMOO", color = Cyan, fontSize = 23.sp)
-                Text(if (session == null) "Model unavailable — this APK needs a successfully exported ONNX model." else "ON-DEVICE MODEL", color = Color.LightGray, fontSize = 12.sp)
+                Text(modelStatus, color = Color.LightGray, fontSize = 12.sp)
                 Spacer(Modifier.height(12.dp))
                 LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     items(messages) { m ->
@@ -73,21 +162,31 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun infer(prompt: String): String {
-        val s = session ?: return "The model file is not bundled yet. The APK build must pass the checkpoint-to-ONNX export and inference checks first."
+        val active = session ?: return "The trained model is not available yet. Connect to the internet and reopen Ask Wanimoo to download the published model."
         return try {
-            val ids = (listOf(256) + prompt.toByteArray(Charsets.UTF_8).map { it.toInt() and 255 }).takeLast(128).toMutableList()
-            repeat(80) {
+            val generated = mutableListOf<Int>()
+            var ids = (listOf(256) + prompt.toByteArray(Charsets.UTF_8).map { it.toInt() and 255 }).takeLast(128)
+            repeat(120) {
                 val input = OnnxTensor.createTensor(env, LongBuffer.wrap(ids.map { it.toLong() }.toLongArray()), longArrayOf(1, ids.size.toLong()))
-                val out = s.run(mapOf("input_ids" to input))
-                val tensor = out[0] as OnnxTensor
-                val values = (tensor.value as Array<*>)[0] as Array<FloatArray>
-                val logits = values.last()
+                val result = active.run(mapOf("input_ids" to input))
+                val logits = result[0].value.let { batch -> ((batch as Array<*>)[0] as Array<FloatArray>).last() }
                 val next = logits.indices.maxByOrNull { logits[it] } ?: 257
-                input.close(); out.close()
+                input.close(); result.close()
                 if (next == 257) return@repeat
-                ids.add(next); if (ids.size > 128) ids.removeAt(0)
+                if (next in 0..255) generated.add(next)
+                ids = (ids + next).takeLast(128)
             }
-            ids.filter { it in 0..255 }.toIntArray().let { String(it.map { b -> b.toByte() }.toByteArray(), Charsets.UTF_8) }.ifBlank { "The model returned no text. Its coding capability is still experimental." }
-        } catch (e: Exception) { "Local inference failed: ${e.message ?: "unknown error"}" }
+            val answer = String(generated.map { it.toByte() }.toByteArray(), Charsets.UTF_8).trim()
+            val printable = answer.count { it == '\n' || it == '\t' || it.code >= 32 }.toDouble() / max(1, answer.length)
+            val repeated = Regex("(.)\\1{5,}").containsMatchIn(answer)
+            if (answer.length < 3 || printable < 0.85 || repeated) {
+                "This checkpoint is connected, but its generated answer failed the readability check. It is still an experimental small model and needs more high-quality training before it can reliably answer coding questions."
+            } else answer
+        } catch (e: Exception) { "Inference failed: ${e.message ?: "unknown error"}" }
+    }
+
+    override fun onDestroy() {
+        session?.close()
+        super.onDestroy()
     }
 }
