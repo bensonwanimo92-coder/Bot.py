@@ -3,6 +3,9 @@ package ai.wanimoo.ask
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import android.net.Uri
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -170,6 +173,17 @@ class MainActivity : ComponentActivity() {
         var busy by remember { mutableStateOf(false) }
         var creativeMode by remember { mutableStateOf("Ask") }
         var attachments by remember { mutableStateOf(emptyList<MediaAttachment>()) }
+        var projectUri by remember { mutableStateOf(getSharedPreferences("ask_wanimoo_workspace", MODE_PRIVATE).getString("tree_uri", null)?.let(Uri::parse)) }
+        var workspaceInfo by remember { mutableStateOf(if (projectUri == null) "No project connected" else "Project folder connected") }
+        var pendingWrite by remember { mutableStateOf<Pair<String, String>?>(null) }
+        val folderPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
+            if (uri != null) {
+                runCatching { contentResolver.takePersistableUriPermission(uri, android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION or android.content.Intent.FLAG_GRANT_WRITE_URI_PERMISSION) }
+                projectUri = uri
+                getSharedPreferences("ask_wanimoo_workspace", MODE_PRIVATE).edit().putString("tree_uri", uri.toString()).apply()
+                workspaceInfo = "Project connected · " + runCatching { ProjectWorkspace(this@MainActivity, uri).inventory().lineSequence().count() }.getOrDefault(0) + " files indexed"
+            }
+        }
         var messages by remember { mutableStateOf(loadHistory().ifEmpty { listOf(Message(false, "Ask Wanimo AI — coding assistant. Model updates are checked from GitHub and inference runs on this device.")) }) }
         LaunchedEffect(messages) { saveHistory(messages) }
         val scope = rememberCoroutineScope()
@@ -180,6 +194,30 @@ class MainActivity : ComponentActivity() {
                     listOf("Ask", "Plan", "Image brief").forEach { mode -> FilterChip(selected = creativeMode == mode, onClick = { creativeMode = mode }, label = { Text(mode) }) }
                 }
                 Text(modelStatus, color = Color.LightGray, fontSize = 12.sp)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(onClick = { folderPicker.launch(null) }) { Text(if (projectUri == null) "Connect project" else "Change project") }
+                    Text(workspaceInfo, color = Color.LightGray, fontSize = 11.sp, modifier = Modifier.weight(1f))
+                }
+                pendingWrite?.let { proposal ->
+                    Surface(color = Color(0xFF26364A), shape = RoundedCornerShape(10.dp)) {
+                        Column(Modifier.fillMaxWidth().padding(10.dp)) {
+                            Text("FILE CHANGE PROPOSAL · " + proposal.first, color = Cyan)
+                            Text(proposal.second.take(1800), color = Color.White, fontSize = 11.sp)
+                            Row {
+                                Button(onClick = {
+                                    val target = projectUri
+                                    val result = if (target == null) "Project folder disconnected." else runCatching {
+                                        ProjectWorkspace(this@MainActivity, target).write(proposal.first, proposal.second)
+                                        "Approved change written to " + proposal.first + ". No tests have been run."
+                                    }.getOrElse { "Write failed: " + it.message }
+                                    messages = messages + Message(false, result)
+                                    pendingWrite = null
+                                }) { Text("Approve & write") }
+                                TextButton(onClick = { pendingWrite = null }) { Text("Reject") }
+                            }
+                        }
+                    }
+                }
                 Spacer(Modifier.height(12.dp))
                 LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     itemsIndexed(messages) { index, m ->
@@ -201,12 +239,31 @@ class MainActivity : ComponentActivity() {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedTextField(prompt, { prompt = it }, Modifier.weight(1f), placeholder = { Text("Ask a coding question…") }, enabled = !busy)
                     Button(enabled = prompt.isNotBlank() && !busy, onClick = {
-                        val typed = prompt.trim(); val selectedAttachments = attachments; val q = (if (creativeMode == "Plan") "Create a structured plan with objectives, requirements, steps, risks and validation: " else if (creativeMode == "Image brief") "Write a detailed image-generation brief with subject, composition, style, lighting, palette and aspect ratio. Do not claim an image was rendered: " else "") + typed + selectedAttachments.joinToString(separator = "", prefix = if (selectedAttachments.isEmpty()) "" else "\\n\\nAttached files:\\n") { it.promptDescription() }; prompt = ""; attachments = emptyList(); messages = messages + Message(true, q); busy = true
-                        scope.launch {
-                            val visualContext = withContext(Dispatchers.IO) { extractMediaContext(this@MainActivity, selectedAttachments) }
-                            val enrichedPrompt = if (visualContext.isBlank()) q else q + "\\n\\nExtracted photo/video text (OCR):\\n" + visualContext
-                            val answer = withContext(Dispatchers.Default) { infer(enrichedPrompt) }
-                            messages = messages + Message(false, answer); busy = false
+                        val typed = prompt.trim()
+                        prompt = ""
+                        val selectedAttachments = attachments
+                        attachments = emptyList()
+                        if (typed.startsWith("/write ") && typed.contains("\n")) {
+                            val pathAndBody = typed.removePrefix("/write ")
+                            val relativePath = pathAndBody.substringBefore("\n").trim()
+                            val body = pathAndBody.substringAfter("\n")
+                            pendingWrite = relativePath to body
+                            messages = messages + Message(true, typed) + Message(false, "Review the proposed content and approve before it is written.")
+                        } else {
+                            val q = (if (creativeMode == "Plan") "Create a structured plan with objectives, requirements, steps, risks and validation: " else if (creativeMode == "Image brief") "Write a detailed image-generation brief with subject, composition, style, lighting, palette and aspect ratio. Do not claim an image was rendered: " else "") + typed + selectedAttachments.joinToString(separator = "", prefix = if (selectedAttachments.isEmpty()) "" else "\n\nAttached files:\n") { it.promptDescription() }
+                            messages = messages + Message(true, q)
+                            busy = true
+                            scope.launch {
+                                val workspaceContext = withContext(Dispatchers.IO) {
+                                    projectUri?.let { runCatching { "Connected project files (paths only):\n" + ProjectWorkspace(this@MainActivity, it).inventory() }.getOrDefault("") }.orEmpty()
+                                }
+                                val visualContext = withContext(Dispatchers.IO) { extractMediaContext(this@MainActivity, selectedAttachments) }
+                                val enriched = q + if (workspaceContext.isBlank()) "" else "\n\n" + workspaceContext
+                                val finalPrompt = enriched + if (visualContext.isBlank()) "" else "\n\nExtracted photo/video text (OCR):\n" + visualContext
+                                val answer = withContext(Dispatchers.Default) { infer(finalPrompt) }
+                                messages = messages + Message(false, answer)
+                                busy = false
+                            }
                         }
                     }) { Text(if (busy) "…" else "Send") }
                 }
