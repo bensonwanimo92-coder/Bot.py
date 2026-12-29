@@ -82,3 +82,13 @@ The token is read from Colab Secrets and is never written into the notebook or p
 ### Delivery boundary
 
 This implements the Colab-to-release publishing side. The standalone Android app still needs its model-update client and a compatible on-device inference runtime before it can automatically download, validate, and activate these checkpoints. A raw PyTorch `.pt` checkpoint is not yet an Android-loadable model. The app must not activate a download until conversion, checksum verification, and a real inference test pass.
+
+## Android release and model updates
+
+The Android app uses ONNX Runtime on-device. It checks the latest public GitHub Release for `ask_wanimoo.onnx` and `model_manifest.json`, verifies the model SHA-256 before activation, and caches the validated model. The Colab notebook publishes a checkpoint to GitHub Releases; the Android model-export workflow converts that checkpoint to ONNX and attaches the Android assets to the same release.
+
+Colab is the training environment, not a permanent inference server. The app performs inference locally after downloading a published model update. New training checkpoints become available after the export workflow succeeds.
+
+A signed optimized APK is produced by `.github/workflows/android-apk.yml`. Configure the four persistent signing secrets described in [RELEASE_SIGNING.md](RELEASE_SIGNING.md) before running it. Do not use a temporary signing key for a public release.
+
+The current small byte-level Transformer is experimental. A successful ONNX export or APK build is only a technical integration check, not proof of coding-answer quality. Run held-out coding evaluations and inspect outputs before treating the assistant as production-ready.
