@@ -39,6 +39,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         env = OrtEnvironment.getEnvironment()
+        manifestStep = getSharedPreferences("ask_wanimoo_model", MODE_PRIVATE).getInt("step", 0)
         if (modelFile.isFile) {
             try { session = env!!.createSession(modelFile.absolutePath) } catch (_: Exception) { session = null }
         }
@@ -53,7 +54,7 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    @Volatile private var modelStatus by mutableStateOf("Checking GitHub for the latest trained model…")
+    private var modelStatus by mutableStateOf("Checking GitHub for the latest trained model…")
 
     private fun refreshModel(): String {
         return try {
@@ -94,6 +95,7 @@ class MainActivity : ComponentActivity() {
             session = newSession
             previous?.close()
             manifestStep = step
+            getSharedPreferences("ask_wanimoo_model", MODE_PRIVATE).edit().putInt("step", step).apply()
             "Connected to GitHub · model step $step · running on this device"
         } catch (e: Exception) {
             if (session != null) "Offline mode · using saved model (update check failed)." else "Model connection failed: ${e.message ?: "network error"}"
@@ -163,22 +165,24 @@ class MainActivity : ComponentActivity() {
 
     private fun infer(prompt: String): String {
         val active = session ?: return "The trained model is not available yet. Connect to the internet and reopen Ask Wanimoo to download the published model."
+        val activeEnv = env ?: return "The local inference runtime is unavailable."
         return try {
             val generated = mutableListOf<Int>()
             var ids = (listOf(256) + prompt.toByteArray(Charsets.UTF_8).map { it.toInt() and 255 }).takeLast(128)
-            repeat(120) {
-                val input = OnnxTensor.createTensor(env, LongBuffer.wrap(ids.map { it.toLong() }.toLongArray()), longArrayOf(1, ids.size.toLong()))
+            for (iteration in 0 until 120) {
+                val input = OnnxTensor.createTensor(activeEnv, LongBuffer.wrap(ids.map { it.toLong() }.toLongArray()), longArrayOf(1, ids.size.toLong()))
                 val result = active.run(mapOf("input_ids" to input))
                 val logits = result[0].value.let { batch -> ((batch as Array<*>)[0] as Array<FloatArray>).last() }
                 val next = logits.indices.maxByOrNull { logits[it] } ?: 257
-                input.close(); result.close()
-                if (next == 257) return@repeat
+                input.close()
+                result.close()
+                if (next == 257) break
                 if (next in 0..255) generated.add(next)
                 ids = (ids + next).takeLast(128)
             }
             val answer = String(generated.map { it.toByte() }.toByteArray(), Charsets.UTF_8).trim()
-            val printable = answer.count { it == '\n' || it == '\t' || it.code >= 32 }.toDouble() / max(1, answer.length)
-            val repeated = Regex("(.)\\1{5,}").containsMatchIn(answer)
+            val printable = answer.count { it == '\\n' || it == '\\t' || it.code >= 32 }.toDouble() / max(1, answer.length)
+            val repeated = Regex("(.)\\\\1{5,}").containsMatchIn(answer)
             if (answer.length < 3 || printable < 0.85 || repeated) {
                 "This checkpoint is connected, but its generated answer failed the readability check. It is still an experimental small model and needs more high-quality training before it can reliably answer coding questions."
             } else answer
