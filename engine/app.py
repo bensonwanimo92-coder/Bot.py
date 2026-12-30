@@ -17,11 +17,16 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse, StreamingResponse
 from pydantic import BaseModel, ConfigDict, Field
 
+from wanimo_core.runtime import TaskStore, ToolPolicy
+from wanimo_core.tools import ToolError, WorkspaceTools
+
 APP_NAME = "Wanimo Core Engine"
 MODEL_URL = os.getenv("MODEL_UPSTREAM_URL", "http://model:8000").rstrip("/")
 MAX_MESSAGE_CHARS = int(os.getenv("MAX_MESSAGE_CHARS", "50000"))
 MAX_MESSAGES = int(os.getenv("MAX_MESSAGES", "80"))
 UPSTREAM_TIMEOUT = float(os.getenv("UPSTREAM_TIMEOUT_SECONDS", "180"))
+TASK_DB = os.getenv("WANIMO_TASK_DB", "/data/wanimo.sqlite3")
+tasks = TaskStore(TASK_DB)
 
 app = FastAPI(title=APP_NAME, version="0.1.0")
 origins = [x.strip() for x in os.getenv("CORS_ORIGINS", "").split(",") if x.strip()]
