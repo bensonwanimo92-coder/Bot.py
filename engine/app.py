@@ -164,10 +164,13 @@ class AgentTaskRequest(BaseModel):
     scope: str = Field(default="default", min_length=1, max_length=128)
 
 
+class AgentExecuteRequest(BaseModel):
+    approved: bool = False
+    scope: str = Field(default="default", min_length=1, max_length=128)
+
+
 def _extract_plan(content: str) -> list[dict]:
     """Parse a strict JSON plan and reject any tool outside the allow-list."""
-    from wanimo_core.runtime import ToolPolicy
-
     try:
         value = json.loads(content)
     except json.JSONDecodeError as exc:
@@ -187,7 +190,13 @@ def _extract_plan(content: str) -> list[dict]:
         description = step.get("description", "")
         if not isinstance(description, str) or len(description) > 1000:
             raise HTTPException(status_code=502, detail="Planner step description is invalid")
-        result.append({"tool": step["tool"], "description": description})
+        arguments = step.get("arguments", {})
+        if not isinstance(arguments, dict):
+            raise HTTPException(status_code=502, detail="Planner step arguments must be an object")
+        required_args = {"read_file": {"path"}, "list_files": set(), "search_code": {"query"}, "run_tests": set()}
+        if step["tool"] in required_args and not required_args[step["tool"]].issubset(arguments):
+            raise HTTPException(status_code=502, detail="Planner omitted required tool arguments")
+        result.append({"tool": step["tool"], "description": description, "arguments": arguments})
     return result
 
 
@@ -240,3 +249,60 @@ async def get_agent_task(task_id: str, scope: str = "default"):
     if task is None:
         raise HTTPException(status_code=404, detail="Task not found")
     return {"task": task.__dict__}
+
+
+@app.post("/v1/agent/tasks/{task_id}/execute", dependencies=[Depends(require_client_key)])
+async def execute_agent_task(task_id: str, payload: AgentExecuteRequest):
+    """Execute only bounded inspection/test steps after explicit plan approval."""
+    task = tasks.get(payload.scope, task_id)
+    if task is None:
+        raise HTTPException(status_code=404, detail="Task not found")
+    if task.state != "waiting_approval":
+        raise HTTPException(status_code=409, detail="Task is not awaiting approval")
+    if not payload.approved:
+        raise HTTPException(status_code=403, detail="Explicit approval is required")
+    workspace = os.getenv("WANIMO_WORKSPACE_ROOT", "")
+    if not workspace:
+        raise HTTPException(status_code=503, detail="No isolated workspace is attached")
+    try:
+        tools = WorkspaceTools(workspace, timeout=int(os.getenv("WANIMO_TOOL_TIMEOUT", "60")))
+    except ToolError as exc:
+        raise HTTPException(status_code=503, detail="Workspace is unavailable") from exc
+
+    policy = ToolPolicy()
+    unsupported = [step["tool"] for step in task.plan
+                   if step["tool"] not in {"read_file", "list_files", "search_code", "run_tests"}]
+    if unsupported:
+        raise HTTPException(status_code=501, detail="This plan contains mutation tools; they are not enabled in this runner")
+    task = tasks.transition(payload.scope, task_id, "running")
+    results = []
+    try:
+        for index, step in enumerate(task.plan):
+            tool_name, args = step["tool"], step["arguments"]
+            if policy.decision(tool_name) != "allow":
+                raise HTTPException(status_code=403, detail="Tool policy denied this step")
+            if tool_name == "read_file":
+                result = tools.read_file(args["path"])
+            elif tool_name == "list_files":
+                result = tools.list_files(args.get("path", "."), args.get("limit", 200))
+            elif tool_name == "search_code":
+                result = tools.search_code(args["query"], args.get("limit", 50))
+            elif tool_name == "run_tests":
+                result = tools.run_tests(args.get("command", "pytest"))
+            else:
+                raise HTTPException(status_code=501, detail="Tool is not implemented")
+            results.append({"step": index, "tool": tool_name, "result": result})
+            task = tasks.transition(payload.scope, task_id, "running",
+                                    checkpoint={"completed_steps": index + 1, "results": results})
+            if isinstance(result, dict) and result.get("passed") is False:
+                task = tasks.transition(payload.scope, task_id, "failed",
+                                        checkpoint={"completed_steps": index + 1, "results": results})
+                return {"task": task.__dict__, "results": results, "passed": False}
+        task = tasks.transition(payload.scope, task_id, "succeeded",
+                                checkpoint={"completed_steps": len(results), "results": results})
+        return {"task": task.__dict__, "results": results, "passed": True}
+    except ToolError as exc:
+        task = tasks.transition(payload.scope, task_id, "failed",
+                                checkpoint={"completed_steps": len(results), "results": results,
+                                            "error": str(exc)})
+        raise HTTPException(status_code=400, detail="A workspace tool rejected its input") from exc
