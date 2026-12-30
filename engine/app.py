@@ -262,8 +262,8 @@ async def execute_agent_task(task_id: str, payload: AgentExecuteRequest):
     if not payload.approved:
         raise HTTPException(status_code=403, detail="Explicit approval is required")
     workspace = os.getenv("WANIMO_WORKSPACE_ROOT", "")
-    if not workspace:
-        raise HTTPException(status_code=503, detail="No isolated workspace is attached")
+    if os.getenv("WANIMO_TOOL_RUNNER_ISOLATED", "").lower() != "true" or not workspace:
+        raise HTTPException(status_code=503, detail="An isolated workspace runner is not configured")
     try:
         tools = WorkspaceTools(workspace, timeout=int(os.getenv("WANIMO_TOOL_TIMEOUT", "60")))
     except ToolError as exc:
