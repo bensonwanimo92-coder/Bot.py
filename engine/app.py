@@ -57,10 +57,8 @@ def require_client_key(authorization: str | None = Header(default=None)) -> None
         raise HTTPException(status_code=401, detail="Invalid or missing API key")
 
 
-def coding_system_message() -> Message:
-    return Message(
-        role="system",
-        content=(
+def coding_system_message() -> str:
+    return (
             "You are Wanimo, a careful software-engineering assistant. Help with "
             "programming, debugging, architecture, testing, security and technical "
             "learning across languages. Reason through the task before answering, "
@@ -71,7 +69,6 @@ def coding_system_message() -> Message:
             "ask a focused question. For code changes, explain files affected and tests "
             "needed. Do not reveal hidden reasoning; provide concise conclusions and "
             "the relevant rationale."
-        ),
     )
 
 
@@ -112,7 +109,7 @@ async def chat(payload: ChatRequest, request: Request):
     body = payload.model_dump(exclude_none=True)
     # Keep the internal system instruction separate from the client message schema.
     body["messages"] = [
-        {"role": "system", "content": coding_system_message().content},
+        {"role": "system", "content": coding_system_message()},
         *[message.model_dump() for message in payload.messages],
     ]
     # The model name is selected by the server, never trusted from the mobile client.
