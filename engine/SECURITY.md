@@ -7,5 +7,7 @@
 - Use per-user authentication, rate limits, quotas and abuse monitoring before inviting public users. A shared app-wide key in an APK is extractable and is only suitable for an initial private test.
 - Keep model weights and Hugging Face cache on persistent private storage.
 - Do not log request bodies by default; prompts can contain proprietary code and secrets.
-- Add an isolated execution worker before enabling code execution. Never run model-generated shell commands inside the API or model containers.
+- Keep `WANIMO_TOOL_RUNNER_ISOLATED=false` until a disposable, resource-limited workspace runner is provisioned. The API refuses task execution unless isolation is explicitly enabled and a workspace is configured.
+- The current workspace runner only supports file listing/reading, code search and allow-listed tests. Run it in a separate container with CPU, memory, process, time, filesystem and network limits; never mount production secrets. Never run model-generated shell commands inside the API or model containers.
+- The current task `scope` parameter is a prototype partition key, not verified user identity. Bind scope from authenticated user claims before multi-user exposure.
 - Back up configuration and model manifests, not plaintext API keys.
