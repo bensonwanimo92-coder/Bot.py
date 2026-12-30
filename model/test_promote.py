@@ -57,3 +57,11 @@ def test_mismatched_model_config_is_rejected(tmp_path: Path):
     (tmp_path / "model_config.json").write_text("{}", encoding="utf-8")
     with pytest.raises(ValueError, match="do not match"):
         validate_candidate(tmp_path, evaluation)
+
+
+def test_private_checkpoint_cannot_be_promoted_to_shared_production(tmp_path: Path):
+    evaluation = make_candidate(tmp_path)
+    with pytest.raises(ValueError, match="Private/user-specific"):
+        upload_candidate(tmp_path, evaluation, "production",
+                         max_validation_loss=3.0, production_approved=True,
+                         private_data=True)
