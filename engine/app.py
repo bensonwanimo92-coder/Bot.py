@@ -156,3 +156,86 @@ async def chat(payload: ChatRequest, request: Request):
     except httpx.HTTPError as exc:
         await client.aclose()
         raise HTTPException(status_code=503, detail="Model engine unavailable") from exc
+
+
+class AgentTaskRequest(BaseModel):
+    goal: str = Field(min_length=5, max_length=8000)
+    scope: str = Field(default="default", min_length=1, max_length=128)
+
+
+def _extract_plan(content: str) -> list[dict]:
+    """Parse a strict JSON plan and reject any tool outside the allow-list."""
+    from wanimo_core.runtime import ToolPolicy
+
+    try:
+        value = json.loads(content)
+    except json.JSONDecodeError as exc:
+        raise HTTPException(status_code=502, detail="Planner returned invalid JSON") from exc
+    if not isinstance(value, dict) or not isinstance(value.get("steps"), list):
+        raise HTTPException(status_code=502, detail="Planner returned an invalid task plan")
+    if not 1 <= len(value["steps"]) <= 12:
+        raise HTTPException(status_code=502, detail="Planner step count is outside allowed limits")
+    policy = ToolPolicy()
+    allowed = policy.SAFE_TOOLS | policy.APPROVAL_TOOLS
+    result = []
+    for step in value["steps"]:
+        if not isinstance(step, dict) or not isinstance(step.get("tool"), str):
+            raise HTTPException(status_code=502, detail="Planner step is malformed")
+        if step["tool"] not in allowed:
+            raise HTTPException(status_code=502, detail="Planner requested an unknown tool")
+        description = step.get("description", "")
+        if not isinstance(description, str) or len(description) > 1000:
+            raise HTTPException(status_code=502, detail="Planner step description is invalid")
+        result.append({"tool": step["tool"], "description": description})
+    return result
+
+
+@app.post("/v1/agent/tasks", dependencies=[Depends(require_client_key)])
+async def create_agent_task(payload: AgentTaskRequest):
+    """Create a durable task and ask the model for a bounded, non-executing plan."""
+    task = tasks.create(payload.scope, payload.goal)
+    task = tasks.transition(payload.scope, task.id, "planning")
+    planner_prompt = (
+        "Create a concise execution plan for the user's coding task. Return JSON only "
+        'with shape {"steps":[{"tool":"read_file|list_files|search_code|run_tests|lint|typecheck|'
+        'write_file|delete_file|git_commit|git_push|deploy|run_shell","description":"..."}]}. '
+        "Use only the listed tools, no more than 12 steps. Prefer read/search/test first. "
+        "Do not execute anything and do not include shell command strings. The plan will "
+        "be reviewed before any tool runs. Task: " + payload.goal
+    )
+    timeout = httpx.Timeout(UPSTREAM_TIMEOUT, connect=15.0)
+    try:
+        async with httpx.AsyncClient(timeout=timeout) as client:
+            response = await client.post(
+                f"{MODEL_URL}/v1/chat/completions",
+                json={
+                    "model": os.getenv("WANIMO_MODEL_ALIAS", "wanimo-coder"),
+                    "temperature": 0.1,
+                    "max_tokens": 1200,
+                    "messages": [
+                        {"role": "system", "content": coding_system_message()},
+                        {"role": "user", "content": planner_prompt},
+                    ],
+                },
+            )
+            response.raise_for_status()
+            data = response.json()
+        answer = data["choices"][0]["message"]["content"]
+        plan = _extract_plan(answer)
+        task = tasks.transition(payload.scope, task.id, "waiting_approval", plan=plan)
+        return {"task": task.__dict__, "approval_required": True,
+                "message": "Plan created. No tools have run; approve the plan before execution."}
+    except HTTPException:
+        tasks.transition(payload.scope, task.id, "failed")
+        raise
+    except (httpx.HTTPError, KeyError, TypeError, ValueError) as exc:
+        tasks.transition(payload.scope, task.id, "failed")
+        raise HTTPException(status_code=503, detail="Unable to create a task plan") from exc
+
+
+@app.get("/v1/agent/tasks/{task_id}", dependencies=[Depends(require_client_key)])
+async def get_agent_task(task_id: str, scope: str = "default"):
+    task = tasks.get(scope, task_id)
+    if task is None:
+        raise HTTPException(status_code=404, detail="Task not found")
+    return {"task": task.__dict__}
