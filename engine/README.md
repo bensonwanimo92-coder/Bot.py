@@ -1,84 +1,49 @@
 # Wanimo Core Engine
 
-This is the hosted reasoning/inference service for the Wanimo Android client. It separates the mobile app from the model runtime:
+Wanimo is being built as a hosted coding/reasoning engine with a **3 GB complete package target**. The Android app is a client; it must not contain the model weights.
 
-```text
-Wanimo Android app
-    | HTTPS + Bearer API key
-    v
-Wanimo API gateway (FastAPI, port 8080)
-    | private Docker network
-    v
-vLLM model server (port 8000, not public)
-    |
-    v
-Qwen3-Coder-Next weights on persistent GPU-server storage
-```
+## Architecture
 
-## Where it lives
+- **Model/inference:** replaceable coding-capable model behind a stable API.
+- **Cloudflare Worker:** lightweight authenticated HTTPS gateway; it does not store or execute multi-gigabyte weights.
+- **Workers AI:** hardware-free first inference option using a Cloudflare-hosted catalogue model. The configured default is `@cf/qwen/qwen3.8-27b`, which is listed by Cloudflare with reasoning, vision and function-calling capabilities.
+- **R2:** durable storage for model artifacts, tokenizer/config files, manifests, Colab checkpoints and backups. R2 stores files; it does not run inference.
+- **Persistent core:** `wanimo_core.runtime` currently provides scoped SQLite memory, resumable task checkpoints/state transitions and an approval policy for tool actions.
+- **Future tool runner:** isolated workspace for file inspection, code search and bounded tests. File writes, shell commands, Git mutations and deployment require approval.
+- **Training:** Colab remains the training workshop. Candidate checkpoints need versioning, held-out coding evaluation and rollback before production promotion.
 
-Deploy this directory on a persistent Linux GPU server (NVIDIA CUDA) with Docker and the NVIDIA Container Toolkit. The gateway and model run on that server; the Android APK contains only the client, not model weights. Colab is for training experiments and is not the production host. Keep the model cache volume persistent so a restart does not download the weights again.
+See [ARCHITECTURE.md](ARCHITECTURE.md) for the 3 GB package budget, hardware separation, autonomy boundaries and delivery gates.
 
-The initial model target is `Qwen/Qwen3-Coder-Next`, an 80B-parameter mixture-of-experts coding-agent model with 3B active parameters. Total weights still need substantial GPU memory; active parameters do **not** mean the model fits on a small GPU. The default four-GPU tensor-parallel setting is a starting deployment profile, not a guarantee that any four GPUs have enough memory. Check the model card and vLLM compatibility against the exact GPU type before renting a server. The model can be changed through `WANIMO_MODEL_ID`.
+## Cloudflare Worker
 
-vLLM supplies the OpenAI-compatible model-serving runtime. See the [official vLLM Docker deployment guide](https://docs.vllm.ai/en/latest/deployment/docker/) and [Qwen3-Coder-Next technical report](https://model-cards.github.io/cards/qwen/qwen3-coder-next-tech-report.pdf).
+From `engine/`:
 
-## Start
+1. Install Node.js 22 and run `npm install`.
+2. Authenticate: `npx wrangler login`.
+3. Set the secret: `npx wrangler secret put WANIMO_API_KEY`.
+4. Confirm the Workers AI model is enabled for the account and adjust `WANIMO_MODEL_ID` if required.
+5. Deploy with `npm run deploy`.
 
-1. Provision an NVIDIA GPU server with sufficient aggregate VRAM and persistent disk.
-2. Install Docker Engine and the NVIDIA Container Toolkit.
-3. Copy `.env.example` to `.env`; set `WANIMO_API_KEY` to a long random secret. Never commit `.env`.
-4. If the model requires Hugging Face authentication, set `HF_TOKEN` in `.env`.
-5. From this directory run:
+Routes:
+- `GET /health` — liveness.
+- `GET /ready` — gateway readiness (does not prove a model request succeeds).
+- `GET /v1/models` — authenticated model listing.
+- `POST /v1/chat/completions` — authenticated OpenAI-shaped response.
 
-   ```bash
-   docker compose up -d --build
-   ```
+The Cloudflare adapter currently uses non-streaming responses. Streaming is supported by the FastAPI/vLLM gateway; the Worker adapter returns HTTP 501 for streaming until its event format is normalized. The Worker injects its system prompt and ignores client model overrides.
 
-6. Check `https://YOUR_HOST/health` for liveness and `/ready` for model readiness. Put a TLS reverse proxy/load balancer in front of port 8080 before exposing it to the public internet. Do not publish port 8000.
-7. Test the protected API:
+## GPU-hosted inference migration
 
-   ```bash
-   curl https://YOUR_HOST/v1/chat/completions \
-     -H "Authorization: Bearer YOUR_WANIMO_API_KEY" \
-     -H "Content-Type: application/json" \
-     -d '{"messages":[{"role":"user","content":"Explain a Python decorator with an example."}]}'
-   ```
+When the custom Wanimo model is ready, run the FastAPI gateway and vLLM model service on a compatible rented GPU host. The Docker Compose profile keeps the model port private and persists the model cache. The current Qwen3-Coder-Next profile is a high-resource reference deployment, **not** the 3 GB model choice and not suitable for an unspecified small GPU. Select the final quantized model only after checking license, artifact size, VRAM, runtime compatibility, latency and held-out coding quality.
 
-## API
+## Security
 
-- `GET /health`: public liveness check.
-- `GET /ready`: model-server readiness check.
-- `GET /v1/models`: authenticated model listing.
-- `POST /v1/chat/completions`: authenticated OpenAI-compatible chat endpoint, including streaming.
+- Keep `WANIMO_API_KEY` in Cloudflare secrets or server environment variables; never commit it.
+- A shared key embedded in a public APK can be extracted. Before public release, issue short-lived per-user tokens from an authentication service.
+- Never expose the model server port or unrestricted shell execution.
+- Keep user/project memory scoped. Apply retention and deletion controls before storing real user conversations.
+- Require approval for source changes, destructive operations, Git push and deployment.
 
-The gateway injects Wanimo's coding-focused system instruction and selects the model from server configuration; it does not trust a model override sent by the phone. The model endpoint is private to the Docker network. The API key must be stored in Android's protected app configuration for production; do not hard-code it into a public repository or APK. Prefer per-user short-lived tokens from an authentication service before public rollout.
+## Current status
 
-## Important boundaries
-
-This is the first deployable inference core, not a claim that a GPU host has already been provisioned or that the service is online. It does not yet include user accounts, quotas/billing, persistent conversation storage, multimodal vision/audio processing, or a remote code-execution sandbox. Do not expose arbitrary shell execution through the gateway. The existing task agent remains approval-gated and must be integrated separately.
-
-Before calling Wanimo production-ready, connect the Android client to the deployed HTTPS endpoint and run end-to-end tests from a real phone. Also run a held-out coding evaluation; an HTTP 200 response alone does not prove answer quality.
-
-## Cloudflare Workers AI deployment (hardware-free starting point)
-
-The Cloudflare Worker is the initial online gateway and can call a Workers AI model without a separately managed GPU server. It exposes the same mobile-facing routes:
-
-- `GET /health` and `GET /ready`
-- `GET /v1/models` (Bearer-authenticated)
-- `POST /v1/chat/completions` (Bearer-authenticated; streaming supported)
-
-### Deploy
-
-1. Install Node.js 22 and authenticate Wrangler with your Cloudflare account: `npx wrangler login`.
-2. From `engine/`, install dependencies: `npm install`.
-3. Set the API secret without committing it: `npx wrangler secret put WANIMO_API_KEY`.
-4. Confirm the model ID in the current Workers AI model catalogue, then set `WANIMO_MODEL_ID` in `wrangler.toml` if needed.
-5. Deploy: `npm run deploy`.
-6. Verify `https://wanimo-core-engine.<your-subdomain>.workers.dev/health`, then test the authenticated chat endpoint.
-
-The initial model setting is configurable and must be checked against the account's current Workers AI catalogue and limits before real use. Cloudflare handles inference; this Worker is the API/security layer. The legacy FastAPI + vLLM Docker service remains available as the migration path to a dedicated GPU host.
-
-### Security and limitations
-
-Set `WANIMO_API_KEY` as a Worker secret, never as a plain-text variable or source file. The shared key is suitable only for initial private testing; a public Android release needs authenticated user sessions and short-lived server-issued tokens because any shared key embedded in an APK can be extracted. Add per-user quotas/rate limiting before wider release. Do not store private conversations in logs by default.
+The gateway and core persistence/policy primitives are code in the GitHub feature branch. Passing CI validates those code checks only. No Cloudflare account has been connected here, no Worker or GPU host has been deployed, and the Android client is not yet verified against a live endpoint. Do not treat the engine as online until real authenticated inference and phone-to-server tests pass.
