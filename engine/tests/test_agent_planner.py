@@ -10,8 +10,8 @@ import app as gateway
 
 def test_plan_accepts_allowlisted_steps():
     plan = gateway._extract_plan(
-        '{"steps":[{"tool":"read_file","description":"Inspect entry point"},'
-        '{"tool":"run_tests","description":"Run unit tests"}]}'
+        '{"steps":[{"tool":"read_file","description":"Inspect entry point","arguments":{"path":"main.py"}},'
+        '{"tool":"run_tests","description":"Run unit tests","arguments":{"command":"pytest"}}]}'
     )
     assert [step["tool"] for step in plan] == ["read_file", "run_tests"]
 
@@ -20,7 +20,8 @@ def test_plan_accepts_allowlisted_steps():
     "not json",
     '{"steps":[]}',
     '{"steps":[{"tool":"unknown","description":"do anything"}]}',
-    '{"steps":[{"tool":"run_shell","description":"rm -rf /"}]}',
+    '{"steps":[{"tool":"read_file","description":"inspect","arguments":{}}]}',
+    '{"steps":[{"tool":"run_shell","description":"rm -rf /","arguments":{}}]}',
 ])
 def test_plan_rejects_invalid_or_unapproved_steps(raw):
     with pytest.raises(HTTPException):
@@ -29,7 +30,7 @@ def test_plan_rejects_invalid_or_unapproved_steps(raw):
 
 def test_plan_caps_step_count():
     raw = '{"steps":[' + ",".join(
-        '{"tool":"read_file","description":"inspect"}' for _ in range(13)
+        '{"tool":"list_files","description":"inspect","arguments":{}}' for _ in range(13)
     ) + ']}'
     with pytest.raises(HTTPException):
         gateway._extract_plan(raw)
