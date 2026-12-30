@@ -3,6 +3,7 @@ export interface Env {
   WANIMO_API_KEY?: string;
   WANIMO_API_KEYS?: string;
   WANIMO_MODEL_ID?: string;
+  CORS_ORIGINS?: string;
 }
 
 type ChatMessage = { role: "user" | "assistant"; content: string };
@@ -37,7 +38,7 @@ export default {
   async fetch(request: Request, env: Env): Promise<Response> {
     const url = new URL(request.url);
     if (request.method === "GET" && url.pathname === "/health") {
-      return json({ status: "ok", service: "wanimo-core-engine", runtime: "cloudflare-workers" });
+      return json({ status: "ok", service: "wanimo-core-engine", runtime: "cloudflare-workers" }, 200, headers);
     }
     if (request.method === "GET" && url.pathname === "/ready") {
       // This is a configuration check only. It deliberately does not claim that
@@ -49,43 +50,43 @@ export default {
       });
     }
     if (request.method === "GET" && url.pathname === "/v1/models") {
-      if (!authorized(request, env)) return json({ error: { message: "Unauthorized" } }, 401);
+      if (!authorized(request, env)) return json({ error: { message: "Unauthorized" } }, 401, headers);
       return json({ object: "list", data: [{ id: env.WANIMO_MODEL_ID ?? DEFAULT_MODEL, object: "model", owned_by: "wanimo" }] });
     }
     if (request.method !== "POST" || url.pathname !== "/v1/chat/completions") {
-      return json({ error: { message: "Not found" } }, 404);
+      return json({ error: { message: "Not found" } }, 404, headers);
     }
     if (!authorized(request, env)) return json({ error: { message: "Unauthorized" } }, 401);
     if (!(request.headers.get("content-type") ?? "").includes("application/json")) {
-      return json({ error: { message: "Content-Type must be application/json" } }, 415);
+      return json({ error: { message: "Content-Type must be application/json" } }, 415, headers);
     }
     const declaredLength = Number(request.headers.get("content-length") ?? "0");
-    if (declaredLength > 1_000_000) return json({ error: { message: "Request body exceeds 1 MB" } }, 413);
+    if (declaredLength > 1_000_000) return json({ error: { message: "Request body exceeds 1 MB" } }, 413, headers);
 
     let body: ChatBody;
     try {
       body = await request.json() as ChatBody;
     } catch {
-      return json({ error: { message: "Request body must be valid JSON" } }, 400);
+      return json({ error: { message: "Request body must be valid JSON" } }, 400, headers);
     }
     if (!body || !Array.isArray(body.messages) || body.messages.length < 1 || body.messages.length > 80) {
-      return json({ error: { message: "messages must contain between 1 and 80 entries" } }, 422);
+      return json({ error: { message: "messages must contain between 1 and 80 entries" } }, 422, headers);
     }
     if (body.messages.some((m) => !m || !["user", "assistant"].includes(m.role) ||
       typeof m.content !== "string" || m.content.length < 1 || m.content.length > 50000)) {
-      return json({ error: { message: "Each message must have a user/assistant role and 1–50000 characters" } }, 422);
+      return json({ error: { message: "Each message must have a user/assistant role and 1–50000 characters" } }, 422, headers);
     }
     const temperature = body.temperature ?? 0.2;
     const maxTokens = body.max_tokens ?? 2048;
     if (typeof temperature !== "number" || !Number.isFinite(temperature) ||
         temperature < 0 || temperature > 2 ||
         !Number.isInteger(maxTokens) || maxTokens < 1 || maxTokens > 8192) {
-      return json({ error: { message: "Invalid temperature or max_tokens" } }, 422);
+      return json({ error: { message: "Invalid temperature or max_tokens" } }, 422, headers);
     }
     // Workers AI's streaming wire format is not yet normalized to OpenAI SSE.
     // Reject it rather than return a stream the Android OpenAI client may misread.
     if (body.stream === true) {
-      return json({ error: { message: "Streaming is not enabled on this adapter yet" } }, 501);
+      return json({ error: { message: "Streaming is not enabled on this adapter yet" } }, 501, headers);
     }
 
     const model = env.WANIMO_MODEL_ID ?? DEFAULT_MODEL;
@@ -99,7 +100,7 @@ export default {
       }) as { response?: string; [key: string]: unknown };
       const answer = typeof result?.response === "string" ? result.response : null;
       if (answer === null) {
-        return json({ error: { message: "The selected model returned an unsupported response format" } }, 502);
+        return json({ error: { message: "The selected model returned an unsupported response format" } }, 502, headers);
       }
       return json({
         id: `wanimo-${crypto.randomUUID()}`,
@@ -109,7 +110,7 @@ export default {
         choices: [{ index: 0, message: { role: "assistant", content: answer }, finish_reason: "stop" }],
       });
     } catch {
-      return json({ error: { message: "Wanimo inference is temporarily unavailable" } }, 503);
+      return json({ error: { message: "Wanimo inference is temporarily unavailable" } }, 503, headers);
     }
   },
 };
