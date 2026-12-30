@@ -174,7 +174,7 @@ class MainActivity : ComponentActivity() {
         var busy by remember { mutableStateOf(false) }
         var showConnectionSettings by remember { mutableStateOf(false) }
         var remoteConfig by remember { mutableStateOf(RemoteInference.load(this@MainActivity)) }
-        var endpointDraft by remember { mutableStateOf(remoteConfig?.endpoint.orEmpty()) }
+        var endpointDraft by remember { mutableStateOf(remoteConfig?.endpoint ?: "https://wanimo-core-engine.bensonwanimo92.workers.dev") }
         var tokenDraft by remember { mutableStateOf(remoteConfig?.token.orEmpty()) }
         var creativeMode by remember { mutableStateOf("Ask") }
         var attachments by remember { mutableStateOf(emptyList<MediaAttachment>()) }
@@ -197,7 +197,7 @@ class MainActivity : ComponentActivity() {
                 Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
                     Text("ASK WANIMO", color = Cyan, fontSize = 23.sp, modifier = Modifier.weight(1f))
                     TextButton(onClick = {
-                        endpointDraft = remoteConfig?.endpoint.orEmpty()
+                        endpointDraft = remoteConfig?.endpoint ?: "https://wanimo-core-engine.bensonwanimo92.workers.dev"
                         tokenDraft = remoteConfig?.token.orEmpty()
                         showConnectionSettings = true
                     }) { Text("Online setup") }
@@ -209,7 +209,7 @@ class MainActivity : ComponentActivity() {
                         title = { Text("Wanimo online connection") },
                         text = {
                             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                OutlinedTextField(endpointDraft, { endpointDraft = it }, label = { Text("Worker/API base URL") }, placeholder = { Text("https://your-worker.example.workers.dev") }, singleLine = true)
+                                OutlinedTextField(endpointDraft, { endpointDraft = it }, label = { Text("Worker/API base URL") }, placeholder = { Text("https://wanimo-core-engine.bensonwanimo92.workers.dev") }, singleLine = true)
                                 OutlinedTextField(tokenDraft, { tokenDraft = it }, label = { Text("Private test API key (not for public release)") }, singleLine = true)
                                 Text("This Worker currently accepts one shared API key. Use only for private testing; never ship that key inside a public APK.", fontSize = 11.sp, color = Color.LightGray)
                             }
