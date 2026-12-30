@@ -1,6 +1,7 @@
 export interface Env {
   AI: Ai;
-  WANIMO_API_KEY: string;
+  WANIMO_API_KEY?: string;
+  WANIMO_API_KEYS?: string;
   WANIMO_MODEL_ID?: string;
 }
 
@@ -24,8 +25,9 @@ function json(data: unknown, status = 200): Response {
 
 function authorized(request: Request, env: Env): boolean {
   const supplied = request.headers.get("Authorization") ?? "";
-  const expected = `Bearer ${env.WANIMO_API_KEY ?? ""}`;
-  if (!env.WANIMO_API_KEY || supplied.length !== expected.length) return false;
+  const apiKey = env.WANIMO_API_KEYS ?? env.WANIMO_API_KEY;
+  const expected = `Bearer ${apiKey ?? ""}`;
+  if (!apiKey || supplied.length !== expected.length) return false;
   let mismatch = 0;
   for (let i = 0; i < expected.length; i++) mismatch |= supplied.charCodeAt(i) ^ expected.charCodeAt(i);
   return mismatch === 0;
