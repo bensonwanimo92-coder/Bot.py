@@ -48,3 +48,16 @@ def test_tool_policy_requires_approval_for_mutations():
     assert policy.decision("write_file") == "require_approval"
     assert policy.decision("deploy") == "require_approval"
     assert policy.decision("unknown") == "deny"
+
+
+
+def test_task_can_update_checkpoint_while_running(tmp_path: Path):
+    store = TaskStore(tmp_path / "tasks.db")
+    task = store.create("project-2", "Inspect and test")
+    task = store.transition(task.scope, task.id, "planning")
+    task = store.transition(task.scope, task.id, "waiting_approval")
+    task = store.transition(task.scope, task.id, "running")
+    task = store.transition(task.scope, task.id, "running",
+                            checkpoint={"completed_steps": 1})
+    assert task.state == "running"
+    assert task.checkpoint == {"completed_steps": 1}
