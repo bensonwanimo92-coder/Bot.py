@@ -3,13 +3,13 @@ services:
     image: vllm/vllm-openai:latest
     command:
       - --model
-      - ${WANIMO_MODEL_ID:-Qwen/Qwen3-Coder-Next}
+      - ${WANIMO_MODEL_ID:-deepseek-ai/deepseek-coder-1.3b-instruct}
       - --served-model-name
       - wanimo-coder
       - --tensor-parallel-size
-      - ${TENSOR_PARALLEL_SIZE:-4}
+      - ${TENSOR_PARALLEL_SIZE:-1}
       - --max-model-len
-      - ${MAX_MODEL_LEN:-32768}
+      - ${MAX_MODEL_LEN:-16384}
       - --gpu-memory-utilization
       - "0.90"
       - --trust-remote-code
@@ -35,7 +35,7 @@ services:
       - .env
     environment:
       MODEL_UPSTREAM_URL: http://model:8000
-      WANIMO_MODEL_ID: ${WANIMO_MODEL_ID:-Qwen/Qwen3-Coder-Next}
+      WANIMO_MODEL_ID: ${WANIMO_MODEL_ID:-deepseek-ai/deepseek-coder-1.3b-instruct}
       WANIMO_TASK_DB: /data/wanimo.sqlite3
     ports:
       - "8080:8080"
