@@ -196,6 +196,15 @@ def _extract_plan(content: str) -> list[dict]:
         required_args = {"read_file": {"path"}, "list_files": set(), "search_code": {"query"}, "run_tests": set()}
         if step["tool"] in required_args and not required_args[step["tool"]].issubset(arguments):
             raise HTTPException(status_code=502, detail="Planner omitted required tool arguments")
+        if step["tool"] == "read_file" and (not isinstance(arguments.get("path"), str) or not arguments["path"]):
+            raise HTTPException(status_code=502, detail="read_file path is invalid")
+        if step["tool"] == "search_code" and (not isinstance(arguments.get("query"), str) or not arguments["query"]):
+            raise HTTPException(status_code=502, detail="search_code query is invalid")
+        if step["tool"] == "list_files":
+            if not isinstance(arguments.get("path", "."), str) or not isinstance(arguments.get("limit", 200), int):
+                raise HTTPException(status_code=502, detail="list_files arguments are invalid")
+        if step["tool"] == "run_tests" and arguments.get("command", "pytest") not in {"pytest", "python_compile"}:
+            raise HTTPException(status_code=502, detail="run_tests command is not allow-listed")
         result.append({"tool": step["tool"], "description": description, "arguments": arguments})
     return result
 
