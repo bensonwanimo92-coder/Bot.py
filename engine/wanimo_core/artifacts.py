@@ -54,7 +54,7 @@ def main() -> int:
     manifest = build_manifest(args.root, args.max_bytes)
     output = Path(args.output)
     output.parent.mkdir(parents=True, exist_ok=True)
-    output.write_text(json.dumps(manifest, indent=2) + "\\n", encoding="utf-8")
+    output.write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
     print(f"Manifest written: {output} ({manifest['package_size_bytes']} / {args.max_bytes} bytes)")
     return 0
 
