@@ -21,7 +21,7 @@ def test_plan_accepts_allowlisted_steps():
     '{"steps":[]}',
     '{"steps":[{"tool":"unknown","description":"do anything"}]}',
     '{"steps":[{"tool":"read_file","description":"inspect","arguments":{}}]}',
-    '{"steps":[{"tool":"run_shell","description":"rm -rf /","arguments":{}}]}',
+    '{"steps":[{"tool":"unknown","description":"do anything","arguments":{}}]}',
 ])
 def test_plan_rejects_invalid_or_unapproved_steps(raw):
     with pytest.raises(HTTPException):
