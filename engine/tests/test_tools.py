@@ -1,13 +1,15 @@
+import sys
 from pathlib import Path
 
 import pytest
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from wanimo_core.tools import ToolError, WorkspaceTools
 
 
 def test_workspace_tools_list_read_and_search(tmp_path: Path):
     (tmp_path / "src").mkdir()
-    (tmp_path / "src" / "main.py").write_text("def greet():\\n    return 'hello'\\n", encoding="utf-8")
+    (tmp_path / "src" / "main.py").write_text("def greet():\n    return 'hello'\n", encoding="utf-8")
     tools = WorkspaceTools(tmp_path)
     assert tools.list_files() == ["src/"]
     assert tools.read_file("src/main.py")["content"].startswith("def greet")
@@ -32,7 +34,7 @@ def test_workspace_tools_reject_symlinks(tmp_path: Path):
 
 
 def test_workspace_tools_only_runs_allowlisted_tests(tmp_path: Path):
-    (tmp_path / "test_sample.py").write_text("def test_ok():\\n    assert 1 + 1 == 2\\n", encoding="utf-8")
+    (tmp_path / "test_sample.py").write_text("def test_ok():\n    assert 1 + 1 == 2\n", encoding="utf-8")
     tools = WorkspaceTools(tmp_path, timeout=15)
     result = tools.run_tests("pytest")
     assert result["passed"] is True
