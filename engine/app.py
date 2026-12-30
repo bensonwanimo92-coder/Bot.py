@@ -6,6 +6,7 @@ on the Docker network; clients never connect directly to the model server.
 from __future__ import annotations
 
 import hmac
+import json
 import os
 import uuid
 from typing import Literal
@@ -18,7 +19,6 @@ from pydantic import BaseModel, ConfigDict, Field
 
 APP_NAME = "Wanimo Core Engine"
 MODEL_URL = os.getenv("MODEL_UPSTREAM_URL", "http://model:8000").rstrip("/")
-ENGINE_API_KEY = os.getenv("WANIMO_API_KEY", "")
 MAX_MESSAGE_CHARS = int(os.getenv("MAX_MESSAGE_CHARS", "50000"))
 MAX_MESSAGES = int(os.getenv("MAX_MESSAGES", "80"))
 UPSTREAM_TIMEOUT = float(os.getenv("UPSTREAM_TIMEOUT_SECONDS", "180"))
@@ -50,9 +50,10 @@ class ChatRequest(BaseModel):
 
 
 def require_client_key(authorization: str | None = Header(default=None)) -> None:
-    if not ENGINE_API_KEY:
+    engine_api_key = os.getenv("WANIMO_API_KEY", "")
+    if not engine_api_key:
         raise HTTPException(status_code=503, detail="Engine authentication is not configured")
-    expected = f"Bearer {ENGINE_API_KEY}"
+    expected = f"Bearer {engine_api_key}"
     if authorization is None or not hmac.compare_digest(authorization, expected):
         raise HTTPException(status_code=401, detail="Invalid or missing API key")
 
