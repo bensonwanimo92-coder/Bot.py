@@ -109,9 +109,12 @@ async def models() -> dict:
 @app.post("/v1/chat/completions", dependencies=[Depends(require_client_key)])
 async def chat(payload: ChatRequest, request: Request):
     request_id = str(uuid.uuid4())
-    messages = [coding_system_message(), *payload.messages]
     body = payload.model_dump(exclude_none=True)
-    body["messages"] = [message.model_dump() for message in messages]
+    # Keep the internal system instruction separate from the client message schema.
+    body["messages"] = [
+        {"role": "system", "content": coding_system_message().content},
+        *[message.model_dump() for message in payload.messages],
+    ]
     # The model name is selected by the server, never trusted from the mobile client.
     body["model"] = os.getenv("WANIMO_MODEL_ALIAS", "wanimo-coder")
 
