@@ -8,8 +8,8 @@ Wanimo is being built as a hosted coding/reasoning engine with a **3 GB complete
 - **Cloudflare Worker:** lightweight authenticated HTTPS gateway; it does not store or execute multi-gigabyte weights.
 - **Workers AI:** hardware-free first inference option using a Cloudflare-hosted catalogue model. The configured default is `@cf/qwen/qwen3.8-27b`, which is listed by Cloudflare with reasoning, vision and function-calling capabilities.
 - **R2:** durable storage for model artifacts, tokenizer/config files, manifests, Colab checkpoints and backups. R2 stores files; it does not run inference.
-- **Persistent core:** `wanimo_core.runtime` currently provides scoped SQLite memory, resumable task checkpoints/state transitions and an approval policy for tool actions.
-- **Future tool runner:** isolated workspace for file inspection, code search and bounded tests. File writes, shell commands, Git mutations and deployment require approval.
+- **Persistent core:** `wanimo_core.runtime` provides scoped SQLite memory, resumable task checkpoints/state transitions and an approval policy for tool actions.
+- **Agent tools:** model-generated plans are persisted for review; bounded file listing/reading, code search and allow-listed test execution are implemented. Execution stays disabled unless a separate isolated workspace runner is explicitly configured. File writes, shell commands, Git mutations and deployment remain disabled.
 - **Training:** Colab remains the training workshop. Candidate checkpoints need versioning, held-out coding evaluation and rollback before production promotion.
 
 See [ARCHITECTURE.md](ARCHITECTURE.md) for the 3 GB package budget, hardware separation, autonomy boundaries and delivery gates.
@@ -34,7 +34,7 @@ The Cloudflare adapter currently uses non-streaming responses. Streaming is supp
 
 ## GPU-hosted inference migration
 
-When the custom Wanimo model is ready, run the FastAPI gateway and vLLM model service on a compatible rented GPU host. The Docker Compose profile keeps the model port private and persists the model cache. The current Qwen3-Coder-Next profile is a high-resource reference deployment, **not** the 3 GB model choice and not suitable for an unspecified small GPU. Select the final quantized model only after checking license, artifact size, VRAM, runtime compatibility, latency and held-out coding quality.
+When the custom Wanimo model is ready, run the FastAPI gateway and vLLM model service on a compatible rented GPU host. The Docker Compose profile keeps the model port private and persists the model cache. The initial self-hosted baseline is `deepseek-ai/deepseek-coder-1.3b-instruct`, a compact 1.3B code-focused model with commercial-use terms in its model license. It is intended to fit within the 3 GiB model package budget, but it is only a starting model—not the final reasoning-quality target. Check the license before redistribution and benchmark actual artifact size, VRAM, latency and held-out coding quality. The Cloudflare path separately uses managed Qwen 3.8 27B for early hosted reasoning/vision.
 
 ## Agent task API
 
@@ -54,4 +54,4 @@ The current task API is a private single-key prototype. The `scope` field is not
 
 ## Current status
 
-The gateway and core persistence/policy primitives are code in the GitHub feature branch. Passing CI validates those code checks only. No Cloudflare account has been connected here, no Worker or GPU host has been deployed, and the Android client is not yet verified against a live endpoint. Do not treat the engine as online until real authenticated inference and phone-to-server tests pass.
+The gateway, persistent memory/task ledger, model-backed task planner and approval-gated bounded tool runner are code in the GitHub feature branch. The runner is deliberately disabled until an isolated workspace is configured. Passing CI validates those code checks only. No Cloudflare account has been connected here, no Worker or GPU host has been deployed, and the Android client is not yet verified against a live endpoint. Do not treat the engine as online until real authenticated inference and phone-to-server tests pass.
