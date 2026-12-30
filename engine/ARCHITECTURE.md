@@ -6,7 +6,7 @@ The 3 GB target is the **complete engine package budget**, not a promise that a 
 
 ## Runtime layout
 
-- **Reasoning core:** a coding-capable model served by a GPU inference runtime. The model is replaceable behind the OpenAI-compatible API; benchmark quality, memory use, latency and license before selecting a production checkpoint.
+- **Reasoning core:** the initial self-hosted baseline is `deepseek-ai/deepseek-coder-1.3b-instruct`, a compact code-specialized 1.3B model suitable for a 3 GiB package budget. It is a starting point, not a claim of frontier-level reasoning. The model is replaceable behind the OpenAI-compatible API; benchmark quality, memory use, latency and license before selecting a production checkpoint. The managed Cloudflare path currently uses the larger Qwen 3.8 27B model for early hosted inference and multimodal capability.
 - **Edge gateway:** Cloudflare Worker handles HTTPS API routing, authentication and request validation. It is deliberately small and does not load multi-gigabyte weights.
 - **Artifact store:** Cloudflare R2 stores model versions, tokenizer files, manifests, training checkpoints and backups. R2 is storage, not compute.
 - **Persistent state:** SQLite is the initial single-instance durable store for scoped memory and task checkpoints. Before multi-instance production, move the same repository interfaces to managed PostgreSQL plus a vector index/object storage.
@@ -16,7 +16,7 @@ The 3 GB target is the **complete engine package budget**, not a promise that a 
 
 ## Model size and hardware
 
-A 3 GB package is a distribution/storage target, not the compute requirement. Quantization can reduce weight storage, but runtime memory also includes KV cache, activations and framework overhead. A model must be benchmarked on the actual GPU/CPU host. The current Cloudflare Workers AI path uses Cloudflare-hosted catalogue models; it cannot load an arbitrary custom 3 GB checkpoint from R2 into the Worker. For the custom Wanimo checkpoint, use a compatible rented GPU inference host when ready.
+A 3 GiB package is a distribution/storage target, not the compute requirement. The initial 1.3B coding baseline is sized to leave room for tokenizer/configuration and Wanimo adapters; the artifact manifest enforces the exact package budget once files are staged. Runtime memory also includes KV cache, activations and framework overhead. Benchmark on the actual GPU host. Cloudflare Workers AI serves Cloudflare catalogue models; it cannot load an arbitrary custom checkpoint from R2 into the Worker. For custom Wanimo checkpoints, use a compatible rented GPU inference host.
 
 ## Autonomy and safety
 
