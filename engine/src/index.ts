@@ -38,7 +38,13 @@ export default {
       return json({ status: "ok", service: "wanimo-core-engine", runtime: "cloudflare-workers" });
     }
     if (request.method === "GET" && url.pathname === "/ready") {
-      return json({ status: "ready", inference: "workers-ai-binding" });
+      // This is a configuration check only. It deliberately does not claim that
+      // the upstream model has been exercised or that inference is available.
+      return json({
+        status: "configured",
+        inference: "not-probed",
+        model: env.WANIMO_MODEL_ID ?? DEFAULT_MODEL,
+      });
     }
     if (request.method === "GET" && url.pathname === "/v1/models") {
       if (!authorized(request, env)) return json({ error: { message: "Unauthorized" } }, 401);
