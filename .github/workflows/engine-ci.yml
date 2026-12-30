@@ -3,6 +3,9 @@ on:
   pull_request:
     paths:
       - "engine/**"
+      - "model/**"
+      - "notebooks/**"
+      - "requirements.txt"
       - ".github/workflows/engine-ci.yml"
   push:
     branches: [wanimo-core-engine]
