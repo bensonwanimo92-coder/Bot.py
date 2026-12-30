@@ -27,7 +27,8 @@ def sha256_file(path: Path) -> str:
 
 
 def validate_candidate(checkpoint_dir: str | Path, evaluation_path: str | Path,
-                       max_validation_loss: float | None = None) -> dict[str, Any]:
+                       max_validation_loss: float | None = None,
+                       private_data: bool = False) -> dict[str, Any]:
     root = Path(checkpoint_dir)
     checkpoint = root / "latest.pt"
     config_path = root / "model_config.json"
@@ -80,7 +81,7 @@ def validate_candidate(checkpoint_dir: str | Path, evaluation_path: str | Path,
         "version": version,
         "step": step,
         "created_at_unix": int(time.time()),
-        "private_data_included": True,
+        "private_data_included": private_data,
         "corpus_sha256": corpus_hash,
         "model_config": config_data,
         "evaluation": metrics,
@@ -110,12 +111,15 @@ def r2_client():
 
 def upload_candidate(checkpoint_dir: str | Path, evaluation_path: str | Path,
                      channel: str, max_validation_loss: float | None = None,
-                     production_approved: bool = False) -> dict[str, Any]:
+                     production_approved: bool = False,
+                     private_data: bool = False) -> dict[str, Any]:
     if channel not in {"candidate", "production"}:
         raise ValueError("channel must be candidate or production")
     if channel == "production" and (not production_approved or max_validation_loss is None):
         raise ValueError("Production requires --production-approved and --max-validation-loss")
-    manifest = validate_candidate(checkpoint_dir, evaluation_path, max_validation_loss)
+    if channel == "production" and private_data:
+        raise ValueError("Private/user-specific training data cannot be promoted to the shared production channel")
+    manifest = validate_candidate(checkpoint_dir, evaluation_path, max_validation_loss, private_data)
     client = r2_client()
     bucket = os.environ["WANIMO_R2_BUCKET"]
     root = Path(checkpoint_dir)
@@ -186,6 +190,7 @@ def main() -> None:
     parser.add_argument("--channel", choices=("candidate", "production"), default="candidate")
     parser.add_argument("--production-approved", action="store_true")
     parser.add_argument("--max-validation-loss", type=float)
+    parser.add_argument("--private-data", action="store_true", help="mark candidate as containing private/user-specific training data")
     parser.add_argument("--rollback-previous", action="store_true")
     args = parser.parse_args()
     if args.rollback_previous:
@@ -194,7 +199,7 @@ def main() -> None:
     if not args.checkpoint_dir or not args.evaluation:
         parser.error("--checkpoint-dir and --evaluation are required for upload")
     result = upload_candidate(args.checkpoint_dir, args.evaluation, args.channel,
-                              args.max_validation_loss, args.production_approved)
+                              args.max_validation_loss, args.production_approved, args.private_data)
     print(json.dumps(result, indent=2))
 
 
