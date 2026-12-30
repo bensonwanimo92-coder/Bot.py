@@ -34,19 +34,23 @@ class WorkspaceTools:
     def _path(self, relative: str) -> Path:
         if not relative or Path(relative).is_absolute():
             raise ToolError("path must be a non-empty relative path")
-        candidate = (self.root / relative).resolve()
+        raw = self.root / relative
+        current = self.root
+        for part in Path(relative).parts:
+            if part in {"", "."}:
+                continue
+            if part == "..":
+                raise ToolError("path escapes workspace")
+            current = current / part
+            if current.is_symlink():
+                raise ToolError("symlinks are not allowed")
+        candidate = raw.resolve()
         try:
             candidate.relative_to(self.root)
         except ValueError as exc:
             raise ToolError("path escapes workspace") from exc
         if candidate == self.root:
             raise ToolError("workspace root is not a file")
-        # Reject symlink traversal, including symlinks pointing back inside.
-        current = self.root
-        for part in Path(relative).parts:
-            current = current / part
-            if current.is_symlink():
-                raise ToolError("symlinks are not allowed")
         return candidate
 
     def list_files(self, relative: str = ".", limit: int = 200) -> list[str]:
