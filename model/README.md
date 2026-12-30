@@ -44,3 +44,19 @@ Here `--steps` is the total target step count, not the number of additional step
 
 ## Hardware and quality
 Training automatically uses CUDA when PyTorch detects it; otherwise it uses CPU. You can force `--device cpu` or `--device cuda`. No cloud GPU is used. Start with small experiments, record hardware and validation results, and scale only after measuring memory use and quality. The byte tokenizer and tiny 2-layer model are engineering baselines, not a capable coding assistant; learned BPE tokenization, a properly curated corpus, larger experiments, instruction tuning, and rigorous coding evaluations remain future milestones.
+
+
+## Colab → private model registry → production
+
+The Colab notebook now checks out the engine branch, keeps resumable checkpoints in Google Drive, writes held-out evaluation JSON, and can upload immutable candidate artifacts to a private Cloudflare R2 bucket:
+
+```bash
+python -m model.promote --checkpoint-dir /path/to/checkpoints \
+  --evaluation /path/to/evaluation.json --channel candidate
+```
+
+Configure Colab Secrets named `WANIMO_R2_ACCOUNT_ID`, `WANIMO_R2_ACCESS_KEY_ID`, `WANIMO_R2_SECRET_ACCESS_KEY`, and `WANIMO_R2_BUCKET`. Use an R2 API token scoped only to a dedicated Wanimo bucket. Do not reuse a public bucket or commit credentials.
+
+Production promotion is separate and requires an explicit `--production-approved` flag plus a measured `--max-validation-loss` threshold. Private/user-specific checkpoints are blocked from the shared production channel. The registry stores immutable versioned objects and a channel pointer; `--rollback-previous` restores the prior production version. R2 is storage only: the serving host must separately download and load a promoted version before it can answer requests.
+
+The current model is still a tiny experimental byte-level Transformer. Passing token-level validation does not establish useful coding competence; functional coding benchmarks and a compatible inference adapter remain required before a production serving switch.

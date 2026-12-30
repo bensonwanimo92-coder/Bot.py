@@ -1,0 +1,50 @@
+services:
+  model:
+    image: vllm/vllm-openai:latest
+    command:
+      - --model
+      - ${WANIMO_MODEL_ID:-deepseek-ai/deepseek-coder-1.3b-instruct}
+      - --served-model-name
+      - wanimo-coder
+      - --tensor-parallel-size
+      - ${TENSOR_PARALLEL_SIZE:-1}
+      - --max-model-len
+      - ${MAX_MODEL_LEN:-16384}
+      - --gpu-memory-utilization
+      - "0.90"
+      - --trust-remote-code
+    environment:
+      HF_TOKEN: ${HF_TOKEN:-}
+    volumes:
+      - hf-cache:/root/.cache/huggingface
+    ipc: host
+    expose:
+      - "8000"
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: all
+              capabilities: [gpu]
+    restart: unless-stopped
+
+  gateway:
+    build: .
+    env_file:
+      - .env
+    environment:
+      MODEL_UPSTREAM_URL: http://model:8000
+      WANIMO_MODEL_ID: ${WANIMO_MODEL_ID:-deepseek-ai/deepseek-coder-1.3b-instruct}
+      WANIMO_TASK_DB: /data/wanimo.sqlite3
+    ports:
+      - "8080:8080"
+    volumes:
+      - wanimo-data:/data
+    depends_on:
+      - model
+    restart: unless-stopped
+
+volumes:
+  hf-cache:
+  wanimo-data:

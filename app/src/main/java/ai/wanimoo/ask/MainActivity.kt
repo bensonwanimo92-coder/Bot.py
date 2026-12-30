@@ -172,6 +172,10 @@ class MainActivity : ComponentActivity() {
     @Composable private fun ChatScreen() {
         var prompt by remember { mutableStateOf("") }
         var busy by remember { mutableStateOf(false) }
+        var showConnectionSettings by remember { mutableStateOf(false) }
+        var remoteConfig by remember { mutableStateOf(RemoteInference.load(this@MainActivity)) }
+        var endpointDraft by remember { mutableStateOf(remoteConfig?.endpoint ?: "https://wanimo-core-engine.bensonwanimo92.workers.dev") }
+        var tokenDraft by remember { mutableStateOf(remoteConfig?.token.orEmpty()) }
         var creativeMode by remember { mutableStateOf("Ask") }
         var attachments by remember { mutableStateOf(emptyList<MediaAttachment>()) }
         var projectUri by remember { mutableStateOf(getSharedPreferences("ask_wanimoo_workspace", MODE_PRIVATE).getString("tree_uri", null)?.let(Uri::parse)) }
@@ -190,7 +194,51 @@ class MainActivity : ComponentActivity() {
         val scope = rememberCoroutineScope()
         MaterialTheme(colorScheme = darkColorScheme(primary = Cyan, background = Navy, surface = Color(0xFF10243B))) {
             Column(Modifier.fillMaxSize().background(Navy).padding(16.dp)) {
-                Text("ASK WANIMO", color = Cyan, fontSize = 23.sp)
+                Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                    Text("ASK WANIMO", color = Cyan, fontSize = 23.sp, modifier = Modifier.weight(1f))
+                    TextButton(onClick = {
+                        endpointDraft = remoteConfig?.endpoint ?: "https://wanimo-core-engine.bensonwanimo92.workers.dev"
+                        tokenDraft = remoteConfig?.token.orEmpty()
+                        showConnectionSettings = true
+                    }) { Text("Online setup") }
+                }
+                Text(if (remoteConfig == null) "Inference: local model" else "Inference: online API · token encrypted on device", color = Color.LightGray, fontSize = 11.sp)
+                if (showConnectionSettings) {
+                    AlertDialog(
+                        onDismissRequest = { showConnectionSettings = false },
+                        title = { Text("Wanimo online connection") },
+                        text = {
+                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                OutlinedTextField(endpointDraft, { endpointDraft = it }, label = { Text("Worker/API base URL") }, placeholder = { Text("https://wanimo-core-engine.bensonwanimo92.workers.dev") }, singleLine = true)
+                                OutlinedTextField(tokenDraft, { tokenDraft = it }, label = { Text("Private test API key (not for public release)") }, singleLine = true)
+                                Text("This Worker currently accepts one shared API key. Use only for private testing; never ship that key inside a public APK.", fontSize = 11.sp, color = Color.LightGray)
+                            }
+                        },
+                        confirmButton = {
+                            TextButton(onClick = {
+                                runCatching { RemoteInference.save(this@MainActivity, endpointDraft, tokenDraft) }
+                                    .onSuccess {
+                                        remoteConfig = RemoteInference.load(this@MainActivity)
+                                        modelStatus = "Online API settings saved securely on this device."
+                                        showConnectionSettings = false
+                                    }
+                                    .onFailure { modelStatus = "Connection settings not saved: " + (it.message ?: "invalid settings") }
+                            }) { Text("Save") }
+                        },
+                        dismissButton = {
+                            Row {
+                                TextButton(onClick = {
+                                    RemoteInference.clear(this@MainActivity)
+                                    remoteConfig = null
+                                    tokenDraft = ""
+                                    showConnectionSettings = false
+                                    modelStatus = "Online connection removed. Local inference selected."
+                                }) { Text("Use local") }
+                                TextButton(onClick = { showConnectionSettings = false }) { Text("Cancel") }
+                            }
+                        }
+                    )
+                }
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     listOf("Ask", "Plan", "Image brief").forEach { mode -> FilterChip(selected = creativeMode == mode, onClick = { creativeMode = mode }, label = { Text(mode) }) }
                 }
@@ -295,8 +343,11 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private fun infer(prompt: String): String =
-        TaskCycle.respond(AdaptiveWorkEngine.prompt(prompt, "")) { plannedPrompt -> runModel(plannedPrompt) }
+    private fun infer(prompt: String): String {
+        val planned = AdaptiveWorkEngine.prompt(prompt, "")
+        val remote = RemoteInference.ask(this, planned)
+        return remote ?: TaskCycle.respond(planned) { plannedPrompt -> runModel(plannedPrompt) }
+    }
 
     private fun runModel(prompt: String): String {
         val active = session ?: return modelFailure ?: "Model is not loaded. Open the app while connected to the internet so it can download the published checkpoint."

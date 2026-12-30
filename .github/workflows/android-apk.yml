@@ -1,7 +1,7 @@
 name: Build Ask Wanimo signed release APK
 on:
   push:
-    branches: [ask-wanimoo-release-backend]
+    branches: [ask-wanimoo-release-backend, wanimo-core-engine]
     paths:
       - "app/**"
       - ".github/workflows/android-apk.yml"
