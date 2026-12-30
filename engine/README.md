@@ -36,6 +36,14 @@ The Cloudflare adapter currently uses non-streaming responses. Streaming is supp
 
 When the custom Wanimo model is ready, run the FastAPI gateway and vLLM model service on a compatible rented GPU host. The Docker Compose profile keeps the model port private and persists the model cache. The current Qwen3-Coder-Next profile is a high-resource reference deployment, **not** the 3 GB model choice and not suitable for an unspecified small GPU. Select the final quantized model only after checking license, artifact size, VRAM, runtime compatibility, latency and held-out coding quality.
 
+## Agent task API
+
+- `POST /v1/agent/tasks` — ask the model to produce a bounded JSON plan and persist it in SQLite. The response is `waiting_approval`; no tools run during planning.
+- `GET /v1/agent/tasks/{task_id}?scope=default` — retrieve task state and checkpoint.
+- `POST /v1/agent/tasks/{task_id}/execute` — requires an explicit `{"approved":true,"scope":"default"}` body. It only supports file listing/reading, code search and allow-listed tests. It refuses to execute unless `WANIMO_TOOL_RUNNER_ISOLATED=true` and a workspace root are configured.
+
+The current task API is a private single-key prototype. The `scope` field is not a substitute for verified per-user identity. Do not expose it publicly until per-user authentication, quotas and scope binding are implemented. Mutating tools (writes, deletes, Git changes, shell and deploy) remain disabled even when a plan contains them; they are not silently executed.
+
 ## Security
 
 - Keep `WANIMO_API_KEY` in Cloudflare secrets or server environment variables; never commit it.
