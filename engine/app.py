@@ -25,7 +25,7 @@ MODEL_URL = os.getenv("MODEL_UPSTREAM_URL", "http://model:8000").rstrip("/")
 MAX_MESSAGE_CHARS = int(os.getenv("MAX_MESSAGE_CHARS", "50000"))
 MAX_MESSAGES = int(os.getenv("MAX_MESSAGES", "80"))
 UPSTREAM_TIMEOUT = float(os.getenv("UPSTREAM_TIMEOUT_SECONDS", "180"))
-TASK_DB = os.getenv("WANIMO_TASK_DB", "/data/wanimo.sqlite3")
+TASK_DB = os.getenv("WANIMO_TASK_DB", "/tmp/wanimo.sqlite3")
 tasks = TaskStore(TASK_DB)
 
 app = FastAPI(title=APP_NAME, version="0.1.0")
