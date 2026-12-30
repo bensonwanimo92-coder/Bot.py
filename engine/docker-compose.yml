@@ -36,11 +36,15 @@ services:
     environment:
       MODEL_UPSTREAM_URL: http://model:8000
       WANIMO_MODEL_ID: ${WANIMO_MODEL_ID:-Qwen/Qwen3-Coder-Next}
+      WANIMO_TASK_DB: /data/wanimo.sqlite3
     ports:
       - "8080:8080"
+    volumes:
+      - wanimo-data:/data
     depends_on:
       - model
     restart: unless-stopped
 
 volumes:
   hf-cache:
+  wanimo-data:
