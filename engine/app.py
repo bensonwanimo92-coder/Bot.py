@@ -36,7 +36,7 @@ if origins:
 
 
 class Message(BaseModel):
-    role: Literal["system", "user", "assistant"]
+    role: Literal["user", "assistant"]
     content: str = Field(min_length=1, max_length=MAX_MESSAGE_CHARS)
 
 
@@ -108,12 +108,12 @@ async def models() -> dict:
 
 @app.post("/v1/chat/completions", dependencies=[Depends(require_client_key)])
 async def chat(payload: ChatRequest, request: Request):
-    request_id = request.headers.get("X-Request-ID") or str(uuid.uuid4())
+    request_id = str(uuid.uuid4())
     messages = [coding_system_message(), *payload.messages]
     body = payload.model_dump(exclude_none=True)
     body["messages"] = [message.model_dump() for message in messages]
     # The model name is selected by the server, never trusted from the mobile client.
-    body["model"] = os.getenv("WANIMO_MODEL_ID", "Qwen/Qwen3-Coder-Next")
+    body["model"] = os.getenv("WANIMO_MODEL_ALIAS", "wanimo-coder")
 
     timeout = httpx.Timeout(UPSTREAM_TIMEOUT, connect=15.0)
     client = httpx.AsyncClient(timeout=timeout)
@@ -124,10 +124,10 @@ async def chat(payload: ChatRequest, request: Request):
         )
         if upstream.status_code >= 400:
             await upstream.aread()
-            detail = upstream.text[:2000]
+            detail = "The model server rejected the request; check server logs."
             await upstream.aclose()
             await client.aclose()
-            raise HTTPException(status_code=502, detail=f"Model request failed: {detail}")
+            raise HTTPException(status_code=502, detail=detail)
 
         if payload.stream:
             async def stream_body():
