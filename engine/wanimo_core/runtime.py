@@ -22,7 +22,7 @@ ALLOWED_TRANSITIONS = {
     "queued": {"planning", "cancelled"},
     "planning": {"waiting_approval", "running", "paused", "failed", "cancelled"},
     "waiting_approval": {"running", "paused", "cancelled"},
-    "running": {"paused", "succeeded", "failed", "waiting_approval", "cancelled"},
+    "running": {"running", "paused", "succeeded", "failed", "waiting_approval", "cancelled"},
     "paused": {"queued", "cancelled"},
     "succeeded": set(), "failed": {"queued"}, "cancelled": set(),
 }
