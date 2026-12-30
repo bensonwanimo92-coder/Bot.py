@@ -10,7 +10,7 @@ on:
       - "engine/**"
       - ".github/workflows/engine-ci.yml"
 jobs:
-  test:
+  python-gateway:
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -25,3 +25,15 @@ jobs:
       - run: pip install -r requirements.txt
       - run: python -m compileall -q app.py tests
       - run: pytest
+  cloudflare-worker:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: engine
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - run: npm install
+      - run: npm run typecheck
