@@ -210,8 +210,8 @@ class MainActivity : ComponentActivity() {
                         text = {
                             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                 OutlinedTextField(endpointDraft, { endpointDraft = it }, label = { Text("Worker/API base URL") }, placeholder = { Text("https://your-worker.example.workers.dev") }, singleLine = true)
-                                OutlinedTextField(tokenDraft, { tokenDraft = it }, label = { Text("Short-lived user access token") }, singleLine = true)
-                                Text("Do not enter your Cloudflare service secret here. Use a user token issued by your authentication service.", fontSize = 11.sp, color = Color.LightGray)
+                                OutlinedTextField(tokenDraft, { tokenDraft = it }, label = { Text("Private test API key (not for public release)") }, singleLine = true)
+                                Text("This Worker currently accepts one shared API key. Use only for private testing; never ship that key inside a public APK.", fontSize = 11.sp, color = Color.LightGray)
                             }
                         },
                         confirmButton = {
