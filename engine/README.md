@@ -59,3 +59,26 @@ The gateway injects Wanimo's coding-focused system instruction and selects the m
 This is the first deployable inference core, not a claim that a GPU host has already been provisioned or that the service is online. It does not yet include user accounts, quotas/billing, persistent conversation storage, multimodal vision/audio processing, or a remote code-execution sandbox. Do not expose arbitrary shell execution through the gateway. The existing task agent remains approval-gated and must be integrated separately.
 
 Before calling Wanimo production-ready, connect the Android client to the deployed HTTPS endpoint and run end-to-end tests from a real phone. Also run a held-out coding evaluation; an HTTP 200 response alone does not prove answer quality.
+
+## Cloudflare Workers AI deployment (hardware-free starting point)
+
+The Cloudflare Worker is the initial online gateway and can call a Workers AI model without a separately managed GPU server. It exposes the same mobile-facing routes:
+
+- `GET /health` and `GET /ready`
+- `GET /v1/models` (Bearer-authenticated)
+- `POST /v1/chat/completions` (Bearer-authenticated; streaming supported)
+
+### Deploy
+
+1. Install Node.js 22 and authenticate Wrangler with your Cloudflare account: `npx wrangler login`.
+2. From `engine/`, install dependencies: `npm install`.
+3. Set the API secret without committing it: `npx wrangler secret put WANIMO_API_KEY`.
+4. Confirm the model ID in the current Workers AI model catalogue, then set `WANIMO_MODEL_ID` in `wrangler.toml` if needed.
+5. Deploy: `npm run deploy`.
+6. Verify `https://wanimo-core-engine.<your-subdomain>.workers.dev/health`, then test the authenticated chat endpoint.
+
+The initial model setting is configurable and must be checked against the account's current Workers AI catalogue and limits before real use. Cloudflare handles inference; this Worker is the API/security layer. The legacy FastAPI + vLLM Docker service remains available as the migration path to a dedicated GPU host.
+
+### Security and limitations
+
+Set `WANIMO_API_KEY` as a Worker secret, never as a plain-text variable or source file. The shared key is suitable only for initial private testing; a public Android release needs authenticated user sessions and short-lived server-issued tokens because any shared key embedded in an APK can be extracted. Add per-user quotas/rate limiting before wider release. Do not store private conversations in logs by default.
